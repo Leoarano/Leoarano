@@ -27,11 +27,11 @@ sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -17
 scene.add(sun, sun.target);
 let world;
 
-let W = 1, H = 1, away = 18;
+let paused = false, W = 1, H = 1, away = 18;
 function size() {
   W = $('game').clientWidth; H = $('game').clientHeight; ren.setPixelRatio(ratio); ren.setSize(W, H, false);
   cam.aspect = W / H; cam.updateProjectionMatrix();
-  away = Math.max(18, Math.min(30, 12 / (2 * Math.tan(cam.fov * Math.PI / 360) * cam.aspect)));
+  away = .84 * Math.max(18, Math.min(30, 12 / (2 * Math.tan(cam.fov * Math.PI / 360) * cam.aspect)));
 }
 const ro = new ResizeObserver(size); ro.observe($('game')); size();
 
@@ -79,53 +79,26 @@ function snd(kind, f0, f1, len, vol) {
 $('mute').onclick = () => { mute = !mute; $('mute').setAttribute('aria-pressed', mute); };
 
 // ---------- Controles ----------
-const stick = { id: null, x: 0, z: 0, ox: 0, oy: 0 }, act = { id: null, x: 0, z: 0, ox: 0, oy: 0, fire: false, held: false }, keys = {}; let guard = null;
 let playing = false, count = 0;
-const knob = () => $('knob').style.transform = `translate(${stick.x * 42}px,${stick.z * 42}px)`;
-function letGo() { Object.assign(stick, { id: null, x: 0, z: 0 }); $('stick').style.cssText = ''; knob(); }
-function lower() { guard = null; $('shield').classList.remove('on'); }
-function dropAct() { Object.assign(act, { id: null, x: 0, z: 0, held: false }); $('act').classList.remove('on'); }
-$('game').addEventListener('pointerdown', e => {
-  if (!playing || e.target.closest('button') || stick.id !== null) return;
-  e.preventDefault();
-  Object.assign(stick, { id: e.pointerId, ox: e.clientX, oy: e.clientY });
-  $('stick').style.left = e.clientX + 'px'; $('stick').style.top = e.clientY + 'px';
-});
-$('act').addEventListener('pointerdown', e => {
-  if (!playing || act.id !== null) return;
-  e.preventDefault(); $('act').classList.add('on');
-  // Agarrar responde al tocar; lanzar espera a que sueltes, para poder apuntar
-  if (sim.f[ME].hold < 0) act.fire = true;
-  Object.assign(act, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, z: 0, held: sim.f[ME].hold >= 0 });
-});
-addEventListener('pointermove', e => {
-  if (e.pointerId === stick.id) {
-    const x = (e.clientX - stick.ox) / 46, y = (e.clientY - stick.oy) / 46, l = Math.max(1, Math.hypot(x, y));
-    stick.x = x / l; stick.z = y / l; if (Math.hypot(x, y) < .15) stick.x = stick.z = 0; knob();
-  } else if (e.pointerId === act.id && act.held) {
-    const x = e.clientX - act.ox, y = e.clientY - act.oy, on = Math.hypot(x, y) > 22; act.x = on ? x : 0; act.z = on ? y : 0;
-  }
-});
-$('shield').addEventListener('pointerdown', e => { if (!playing || guard !== null) return; e.preventDefault(); guard = e.pointerId; $('shield').classList.add('on'); });
-let shot = null;
-addEventListener('pointerup', e => {
-  if (e.pointerId === stick.id) letGo();
-  if (e.pointerId === guard) lower();
-  if (e.pointerId === act.id) { if (act.held) { act.fire = true; shot = { x: act.x, z: act.z }; } dropAct(); }
-});
-addEventListener('pointercancel', e => { if (e.pointerId === stick.id) letGo(); if (e.pointerId === guard) lower(); if (e.pointerId === act.id) dropAct(); });
 addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('keydown', e => {
-  if (!playing || e.ctrlKey || e.metaKey) return;
-  if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
-  if (e.code === 'Space' && !e.repeat) { act.fire = true; shot = null; }
-  keys[e.code] = 1;
-});
-addEventListener('keyup', e => { delete keys[e.code]; });
-addEventListener('blur', () => { for (const k in keys) delete keys[k]; letGo(); lower(); dropAct(); });
-function read() {
-  const x = (keys.KeyD || keys.ArrowRight || 0) - (keys.KeyA || keys.ArrowLeft || 0), z = (keys.KeyS || keys.ArrowDown || 0) - (keys.KeyW || keys.ArrowUp || 0);
-  return { x: x || stick.x, z: z || stick.z, shield: guard !== null || !!(keys.ShiftLeft || keys.ShiftRight) };
+
+// En el centro te quedas quieto; hacia donde la muevas, caminas. Las dos manos abren el escudo
+function walk() {
+  const h = Hand.state, l = Math.hypot(h.x, h.z), out = { x: 0, z: 0, shield: h.two }; if (l < .02) return out;
+  const k = (.45 + .55 * Math.min(1, l)) / l, d = Sim.steer(sim.f[ME], h.x * k, h.z * k); out.x = d.x; out.z = d.z; return out;
+}
+// Al terminar, un puño sostenido un segundo empieza otra partida sin tocar el celular
+let grip0 = 0;
+function rematch(dt) {
+  if ($('end').hidden) return;
+  const h = Hand.state; if (!h.seen || !h.fist) grip0 = 0; else if (grip0 >= 0) grip0 += dt;
+  $('again').style.setProperty('--p', Math.max(0, Math.min(1, grip0))); if (grip0 >= 1) play();
+}
+// Bajar la mano pausa; al volver a mostrarla, sigue
+let away0 = 0, back0 = 0;
+function rest(dt) {
+  if (!playing || count > 0 || sim.over) { paused = false; away0 = back0 = 0; return; }
+  if (Hand.state.seen) { away0 = 0; back0 += dt; if (paused && back0 > .5) paused = false; } else { back0 = 0; away0 += dt; if (away0 > .5) paused = true; }
 }
 
 // Con la mano: cerrar atrae al instante y abrir a medias lanza. Si vas más rápido que el
@@ -144,7 +117,7 @@ function hand(dt) {
 }
 
 // ---------- Partida ----------
-let sim, men = [], stuff = [], tags = [], fars = [], joy = 0, shake = 0, buffer = 0;
+let sim, men = [], stuff = [], tags = [], fars = [], joy = 0, shake = 0;
 const near = document.createElement('div'); near.id = 'near'; near.innerHTML = '<span></span>';
 function begin(players) {
   men.concat(stuff).forEach(o => scene.remove(o));
@@ -164,37 +137,35 @@ function score() {
 }
 const roster = all => PLAYERS.map((p, i) => ({ ...p, bot: all || !!p.bot, lvl: all ? 'medio' : pref.lvl }));
 function play() {
-  wake(); begin(roster(false)); playing = true; count = 3; act.fire = wasFist = toss = had = false; pull = 0; lower(); shot = null; letGo(); dropAct();
+  wake(); begin(roster(false)); playing = true; count = 3; wasFist = toss = had = paused = false; pull = away0 = back0 = grip0 = 0;
   $('start').hidden = $('end').hidden = true; $('hud').hidden = false; $('tags').hidden = false;
   document.activeElement?.blur();
 }
 $('again').onclick = play;
-const noHand = () => { Hand.stop(); $('cam').hidden = true; $('game').classList.remove('mano'); };
-$('play').onclick = () => { noHand(); play(); };
-const HELP = 'Con la mano: cierra el puño para atraer un objeto y ábrela a medias para lanzarlo. Repite rápido para lanzar varios. El video no sale de tu aparato.';
-$('menu').onclick = () => { noHand(); say(HELP); $('end').hidden = true; $('start').hidden = false; begin(roster(true)); $('tags').hidden = true; };
+const HELP = 'Apoya el celular. Mueve la mano hacia donde quieras ir; en el centro te quedas quieto. Aprieta para atraer, abre a medias para lanzar. Muestra las dos manos para cubrirte y bájalas para pausar. El video no sale de tu aparato.';
+$('menu').onclick = () => { Hand.stop(); $('cam').hidden = true; say(HELP); $('end').hidden = true; $('start').hidden = false; begin(roster(true)); $('tags').hidden = true; };
 const say = m => { $('note').textContent = m; };
-$('playhand').onclick = async () => {
-  wake(); $('play').disabled = $('playhand').disabled = true;
+$('play').onclick = async () => {
+  wake(); $('play').disabled = true;
   say('Permite la cámara. Si la página se recarga, vuelve a tocar el botón.');
   try {
-    await Hand.start($('vid'), p => say(`Cargando el detector de manos: ${Math.round(p * 100)} %`));
-    say(HELP); $('cam').hidden = false; $('cam').style.height = Math.min(130, $('cam').querySelector('video').offsetWidth * $('vid').videoHeight / $('vid').videoWidth || 93) + 'px'; $('game').classList.add('mano'); play();
+    await Hand.start($('vid'), p => say(`Cargando el detector de manos: ${Math.round(p * 100)} %`), true, pref.side !== 'zurdo');
+    say(HELP); $('cam').hidden = false; $('cam').style.height = Math.min(130, $('cam').querySelector('video').offsetWidth * $('vid').videoHeight / $('vid').videoWidth || 93) + 'px'; play();
   } catch (e) {
     console.warn(e);
     say(e.name === 'NotAllowedError' ? 'No hay permiso para la cámara. Actívalo en los ajustes. Si abriste un enlace dentro de otra app, ábrelo en Chrome o Safari.'
-      : e.name === 'NotFoundError' ? 'No encuentro una cámara en este aparato. Puedes jugar tocando la pantalla.'
+      : e.name === 'NotFoundError' ? 'No encuentro una cámara en este aparato, y el juego se maneja con la mano.'
       : e.name === 'NotReadableError' ? 'Otra aplicación está usando la cámara. Ciérrala y vuelve a intentar.'
       : 'No se pudo cargar el detector de manos. Revisa tu conexión y vuelve a intentar.');
   }
-  $('play').disabled = $('playhand').disabled = false;
+  $('play').disabled = false;
 };
 function finish() {
-  playing = false; lower(); letGo(); dropAct();
+  playing = false;
   const r = Sim.ranking(sim), place = r.findIndex(x => x.i === ME);
   $('won').innerHTML = place ? `Quedaste<br>${place + 1}.º` : '¡Ganaste!';
   $('rank').innerHTML = r.map((x, i) => `<li class="${x.i === ME ? 'me' : ''}"><b>${i + 1}</b><span>${x.name}</span><b>${x.ko} KO</b></li>`).join('');
-  setTimeout(() => { $('hud').hidden = $('tags').hidden = true; $('end').hidden = false; }, 1400);
+  setTimeout(() => { $('hud').hidden = $('tags').hidden = true; $('end').hidden = false; grip0 = -1; }, 1400);
 }
 
 const v3 = new THREE.Vector3();
@@ -292,7 +263,7 @@ function draw(t, dt, wait) {
   if (j >= 0) { const o = sim.o[j]; ringO.position.set(o.x, .05, o.z); const p = screen(o.x, 1.5, o.z); put(near, p[0], p[1]); text(near.firstChild, `${T[o.k].name} · ${T[o.k].dmg}`); }
   line.visible = ringE.visible = false;
   if (alive && has) {
-    const a = Sim.aim(sim, ME, act.x, act.z), k = sim.o[me.hold].k; line.visible = true;
+    const a = Sim.aim(sim, ME, 0, 0), k = sim.o[me.hold].k; line.visible = true;
     line.position.set(me.x + a.x * .8, .05, me.z + a.z * .8); line.rotation.z = Math.atan2(-a.x, -a.z); line.scale.y = Sim.range(k) - .8;
     if (a.target >= 0) { ringE.visible = true; ringE.position.set(sim.f[a.target].x, .05, sim.f[a.target].z); }
   }
@@ -309,12 +280,10 @@ function draw(t, dt, wait) {
       }
     });
     const s = Math.ceil(sim.left); text($('time'), `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); $('time').classList.toggle('low', s <= 10);
-    $('shield').style.setProperty('--e', me.en.toFixed(2)); const lbl = has ? 'Lanzar' : 'Atraer', sub = has ? T[sim.o[me.hold].k].name : '', b = $('act');
-    if (b.dataset.k !== lbl + sub) { b.dataset.k = lbl + sub; b.innerHTML = lbl + (sub ? `<small>${sub}</small>` : ''); }
-    b.classList.toggle('idle', !has && j < 0);
+    $('shield').style.setProperty('--e', me.en.toFixed(2)); $('shield').hidden = !(Hand.state.two || me.en < .98);
     if (!sim.over) {
-      const msg = wait ? 'Muestra tu mano' : count > 0 ? String(Math.ceil(count)) : sim.left > Sim.MATCH - .8 ? '¡A pelear!' : me.dead > 0 ? '¡KO!' : '';
-      if ($('big').dataset.m !== msg) { $('big').dataset.m = msg; $('big').innerHTML = msg + (msg === '¡KO!' ? '<small>Vuelves en 3 segundos</small>' : ''); if (count > 0 && !wait) snd('square', 330, 320, .12, .12); else if (msg === '¡A pelear!') snd('square', 660, 650, .3, .15); }
+      const msg = paused ? 'Pausa' : wait ? 'Muestra tu mano' : count > 0 ? String(Math.ceil(count)) : sim.left > Sim.MATCH - .8 ? '¡A pelear!' : me.dead > 0 ? '¡KO!' : '';
+      if ($('big').dataset.m !== msg) { $('big').dataset.m = msg; $('big').innerHTML = msg + (msg === 'Pausa' ? '<small>Muestra tu mano para seguir</small>' : msg === '¡KO!' ? '<small>Vuelves en 3 segundos</small>' : ''); if (count > 0 && !wait) snd('square', 330, 320, .12, .12); else if (msg === '¡A pelear!') snd('square', 660, 650, .3, .15); }
     }
   }
 }
@@ -328,30 +297,27 @@ function frame(ms) {
   const h = Hand.poll(ms, dt), wait = h.on && !h.seen && count > 2.9;
   if (h.on) {
     $('dot').style.display = h.seen ? '' : 'none'; $('dot').style.left = h.px * 100 + '%'; $('dot').style.top = h.py * 100 + '%';
-    text($('hs'), !h.seen ? 'Sin mano' : h.fist ? 'Puño' : 'Abierta'); $('cam').classList.toggle('fist', h.seen && h.fist); $('cam').classList.toggle('lost', !h.seen);
+    text($('hs'), !h.seen ? 'Sin mano' : h.two ? 'Escudo' : h.fist ? 'Puño' : 'Abierta'); $('cam').classList.toggle('fist', h.seen && h.fist); $('cam').classList.toggle('lost', !h.seen);
   }
-  if (playing && count > 0) { if (!wait) count -= dt; act.fire = false; wasFist = h.fist; }
+  if (playing) $('knob').style.transform = `translate(${h.x * 26}px,${h.z * 26}px)`;
+  $('shield').classList.toggle('on', h.two); rest(dt); rematch(dt); h.center = paused || count > 0;
+  if (!paused) { if (playing && count > 0) { if (!wait) count -= dt; wasFist = h.fist; }
   else if (!sim.over) {
-    const n = Math.ceil(dt * 60 - .01), inp = read();
-    if (act.fire) buffer = .25; else buffer -= dt; // perdona tocar un instante antes de tiempo
-    act.fire = false; const mano = hand(dt);
+    const n = Math.ceil(dt * 60 - .01), inp = walk(), mano = hand(dt);
     for (let i = 0; i < n; i++) {
-      const before = sim.f[ME].hold;
-      Sim.step(sim, [{ ...inp, act: playing && (buffer > 0 || (mano && i === 0)), ax: shot?.x, az: shot?.z }], dt / n);
-      if (sim.f[ME].hold !== before || sim.f[ME].dead > 0) { buffer = 0; shot = null; }
+      Sim.step(sim, [{ ...inp, act: playing && mano && i === 0 }], dt / n);
       events(); if (sim.over) break;
     }
-    if (buffer <= 0) shot = null;
     if (sim.over && !$('start').hidden) begin(roster(true));
-  }
-  draw(ms / 1000, dt, wait);
+  } }
+  draw(ms / 1000, paused ? 0 : dt, wait);
   ren.render(scene, cam);
 }
 (async () => {
   try { await Models.load(p => say(`Cargando el coliseo: ${Math.round(p * 100)} %`)); }
   catch (e) { console.warn(e); say('No se pudo cargar el juego. Revisa tu conexión y recarga la página.'); return; }
   world = Models.arena(scene); begin(roster(true)); $('tags').hidden = true; // detrás del menú pelean bots
-  say(HELP); $('play').disabled = $('playhand').disabled = false; ren.compile(scene, cam); requestAnimationFrame(frame);
+  say(HELP); $('play').disabled = false; ren.compile(scene, cam); requestAnimationFrame(frame);
 })();
 window.__game = { get sim() { return sim; }, info: ren.info.render };
 }

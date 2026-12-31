@@ -26,6 +26,9 @@ for (const T of S.TYPES) {
 { const s = duel(3); s.o = [{ k: 0, st: 'fly', x: 6, z: 0, y: 1.5, vx: -20, vy: 1, vz: 0, by: 0, t: 0 }]; s.f[1].en = 0.1; for (let i = 0; i < 20; i++) S.step(s, [{}, { shield: true }], 1 / 60); assert.equal(s.f[1].hp, 90, 'escudo agotado no cubre'); }
 { const s = duel(6); let t = 0; while (t < 20 && !s.ev.some(e => e.e === 'break')) { S.step(s, [{}, { shield: true }], 1 / 60); t += 1 / 60; } assert(t > 4 && t < 5, 'dura ' + t); }
 
+// Caminar derecho hacia una columna la rodea
+{ const s = S.create(1, [{ name: 'a' }]), f = s.f[0], p = S.PILLARS[0]; s.o = []; Object.assign(f, { x: p.x - 4, z: p.z + 0.05 }); for (let i = 0; i < 150; i++) S.step(s, [S.steer(f, 1, 0)], 1 / 60); assert(f.x > p.x + 2, 'rodea'); }
+
 // Misma semilla, misma partida
 const run = seed => { const s = S.create(seed, P(9)); while (!s.over) S.step(s, [], 1 / 60); return s; };
 assert.deepEqual(run(7), run(7));

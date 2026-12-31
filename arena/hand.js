@@ -14,29 +14,34 @@ function makeGrip(fist = false) {
 }
 
 const Hand = (() => {
-  const s = { on: false, seen: false, fist: false, px: .5, py: .5 };
-  let det, video, stream, busy = false, lastT = -1, gone = 0, grip;
+  const s = { on: false, seen: false, fist: false, two: false, x: 0, z: 0, px: .5, py: .5 };
+  let det, video, stream, busy = false, lastT = -1, gone = 0, grip, side = 1, base = null, size = 0, last = null, still = 0, solo = 0, miss = 0;
   const DIR = 'lib/mano/', SIZE = 17590000; // bytes que se bajan, para mostrar el avance
 
   // Se ejecuta en el hilo aparte. Recibe todo ya descargado, no usa la red
   function work() {
-    let lm;
+    let lm, duo, n = 0, pair = 0, make;
     onmessage = async ({ data: m }) => {
       try {
         if (m.init) {
           self.exports = {}; self.module = { exports: self.exports }; importScripts(m.lib);
           const V = self.module.exports.HandLandmarker ? self.module.exports : self.exports;
-          const make = delegate => V.HandLandmarker.createFromOptions({ wasmLoaderPath: m.loader, wasmBinaryPath: m.wasm }, { baseOptions: { modelAssetBuffer: m.model.slice(), delegate }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .4 });
-          try { lm = await make('GPU'); } catch { lm = await make('CPU'); }
+          make = (delegate, numHands) => V.HandLandmarker.createFromOptions({ wasmLoaderPath: m.loader, wasmBinaryPath: m.wasm }, { baseOptions: { modelAssetBuffer: m.model.slice(), delegate }, runningMode: 'VIDEO', numHands, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .4 });
+          make.any = async k => { try { return await make('GPU', k); } catch { return make('CPU', k); } }; lm = await make.any(1);
           postMessage({ ready: 1 });
-        } else {
-          const r = lm.detectForVideo(m.img, m.t); m.img.close();
-          postMessage({ t: m.t, p: r.landmarks[0], w: r.worldLandmarks[0] });
+        } else if (m.duo) { duo ||= await make.any(2); postMessage({ ready: 1 }); }
+        else {
+          // Buscar una segunda mano cuesta más: con una sola a la vista, se busca cada 4 imágenes
+          const both = m.two && duo && (pair > 0 || n++ % 4 === 0), go = d => d.detectForVideo(m.img, m.t); let r = go(both ? duo : lm);
+          if (both && !r.landmarks.length) r = go(lm); m.img.close(); // si el de dos manos la perdió, mira el otro
+          if (both) pair = r.landmarks.length > 1 ? 3 : pair - 1;
+          postMessage({ t: m.t, p: r.landmarks, w: r.worldLandmarks, both });
         }
       } catch (e) { m.img?.close?.(); postMessage({ err: String(e), t: m.t }); }
     };
   }
 
+  const ask = (w, msg) => new Promise((ok, no) => { w.onerror = e => no(new Error(e.message)); w.onmessage = ({ data }) => data.ready ? ok() : data.err ? no(new Error(data.err)) : 0; w.postMessage(msg); });
   async function load(progress) {
     if (det) return;
     let got = 0;
@@ -49,30 +54,44 @@ const Hand = (() => {
     const js = 'text/javascript', url = b => URL.createObjectURL(b);
     const [lib, loader, wasm, model] = await Promise.all([get('vision.js', js), get('vision_wasm_internal.js', js), get('vision_wasm_internal.wasm', 'application/wasm'), get('hand_landmarker.task', '')]);
     const w = new Worker(url(new Blob([`(${work})()`], { type: js }))), buf = new Uint8Array(await model.arrayBuffer());
-    await new Promise((ok, no) => { w.onerror = e => no(new Error(e.message)); w.onmessage = ({ data }) => data.ready ? ok() : no(new Error(data.err)); w.postMessage({ init: 1, lib: url(lib), loader: url(loader), wasm: url(wasm), model: buf }); });
-    w.onmessage = ({ data }) => { busy = false; if (s.on && !data.err) got1(data); }; det = w;
+    await ask(w, { init: 1, lib: url(lib), loader: url(loader), wasm: url(wasm), model: buf }); det = w;
   }
 
-  async function start(el, progress) {
-    video = el;
+  // two: jugar con una mano y usar la segunda como escudo. right: la mano que pelea está a la derecha
+  async function start(el, progress, two, right) {
+    video = el; side = right ? 1 : -1;
     if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('sin cámara'), { name: 'NotFoundError' });
     if (!stream) stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } } });
-    try { video.srcObject = stream; await video.play(); await load(progress); } catch (e) { stop(); throw e; }
-    Object.assign(s, { on: true, seen: false, fist: false }); busy = false;
+    try { video.srcObject = stream; await video.play(); await load(progress); if (two) await ask(det, { duo: 1 }); det.onmessage = ({ data }) => { busy = false; if (s.on && !data.err) got1(data); }; } catch (e) { stop(); throw e; }
+    Object.assign(s, { on: true, duo: !!two, seen: false, fist: false, two: false, x: 0, z: 0 }); base = null; busy = false;
   }
-  function stop() { stream?.getTracks().forEach(t => t.stop()); stream = null; if (video) video.srcObject = null; Object.assign(s, { on: false, seen: false, fist: false }); }
+  function stop() { stream?.getTracks().forEach(t => t.stop()); stream = null; if (video) video.srcObject = null; Object.assign(s, { on: false, seen: false, fist: false, two: false, x: 0, z: 0 }); }
 
   // Cuánto se estiran los dedos: ~0.9 en puño, ~1.8 con la mano abierta
   const D = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
   const openness = w => [[8, 5], [12, 9], [16, 13], [20, 17]].reduce((n, [tip, mcp]) => n + D(w[tip], w[0]) / D(w[mcp], w[0]), 0) / 4;
 
-  function got1({ p, w, t }) {
-    if (!p) { if (t - gone > 300) s.seen = false; return; }
-    gone = t; const o = s.open = openness(w);
-    if (!s.seen) grip = makeGrip(o < 1.2); s.fist = grip(o);
+  const mid = q => { const c = k => (q[0][k] + q[5][k] + q[9][k] + q[17][k]) / 4; return { x: 1 - c('x'), y: c('y') }; }; // centro de la palma, en espejo
+  function got1({ p: all, w: worlds, t, both }) {
+    if (!all.length) { if (++miss > 2 && t - gone > 300) { s.seen = s.two = false; base = null; } return; }
+    // La que pelea es la que ya seguíamos; al empezar, la de tu lado
+    let k = 0; if (all.length > 1) { const [a, b] = all.map(mid); k = s.seen ? (Math.hypot(a.x - s.tx, a.y - s.ty) <= Math.hypot(b.x - s.tx, b.y - s.ty) ? 0 : 1) : ((a.x - b.x) * side > 0 ? 0 : 1); }
+    if (all.length > 1) { s.two = true; solo = 0; } else if (both && ++solo >= 2) s.two = false;
+    const p = all[k], o = s.open = openness(worlds[k]), c = mid(p), was = s.fist; gone = t; miss = 0;
+    if (!s.seen) { grip = makeGrip(o < 1.2); base = null; } s.fist = grip(o); s.tx = c.x; s.ty = c.y;
+
+    // Joystick en el aire: el centro es donde estaba la mano al empezar o al volver de la pausa (`center`).
+    // Solo se corre si te alejas muchísimo, para que volver al medio siempre sea quedarse quieto
+    const asp = video.videoWidth / video.videoHeight || 1.33, x = c.x * asp, y = c.y, palm = Math.hypot((p[0].x - p[9].x) * asp, p[0].y - p[9].y) + Math.hypot((p[5].x - p[17].x) * asp, p[5].y - p[17].y);
+    size = base ? size + (palm - size) * .06 : palm; const reach = Math.max(.04, size * .32);
+    if (!base || s.center) base = { x, y };
+    if (s.seen && s.fist !== was) still = t + 130;
     s.seen = true;
-    // Centro de la palma, en espejo
-    const c = k => (p[0][k] + p[5][k] + p[9][k] + p[17][k]) / 4; s.tx = 1 - c('x'); s.ty = c('y');
+    if (t < still && last) { base.x += x - last.x; base.y += y - last.y; last = { x, y }; return; } // apretar o abrir no te mueve
+    last = { x, y };
+    let dx = x - base.x, dy = y - base.y; const l = Math.hypot(dx, dy) || 1e-6;
+    const far = reach * 3; if (l > far) { base.x += dx * (1 - far / l); base.y += dy * (1 - far / l); }
+    const m = Math.min(1, l / reach), f = m < .3 ? 0 : (m - .3) / .7 / l; s.x = dx * f; s.z = dy * f;
   }
 
   // Cada cuadro del juego: manda la imagen nueva si el hilo está libre y suaviza el punto
@@ -82,7 +101,7 @@ const Hand = (() => {
     if (!busy && video.readyState >= 2 && video.currentTime !== lastT) {
       lastT = video.currentTime; busy = true;
       const h = 256, w = Math.round(h * video.videoWidth / video.videoHeight);
-      createImageBitmap(video, { resizeWidth: w, resizeHeight: h }).then(img => det.postMessage({ img, t: now }, [img])).catch(() => { busy = false; });
+      createImageBitmap(video, { resizeWidth: w, resizeHeight: h }).then(img => det.postMessage({ img, t: now, two: s.duo }, [img])).catch(() => { busy = false; });
     }
     return s;
   }

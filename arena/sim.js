@@ -83,7 +83,7 @@ const Sim = (() => {
       const d = dist(f, e); if (d > far || d < 0.01) return;
       const t = d / v * 0.8, ex = e.x + e.vx * t - f.x, ez = e.z + e.vz * t - f.z, el = Math.hypot(ex, ez) || 1;
       const off = Math.acos(Math.max(-1, Math.min(1, (ex * dx + ez * dz) / el)));
-      if (off > (man ? 0.2 : 1.9)) return;
+      if (man && off > 0.2) return;
       const sc = d + off * 4 + (blocked(f, e) ? 8 : 0);
       if (sc < best) { best = sc; out = { x: ex / el, z: ez / el, target: j }; }
     });
@@ -133,17 +133,21 @@ const Sim = (() => {
     inp.shield = ai.cover > 0;
     const l = Math.hypot(gx, gz);
     if (l > 0.15) {
-      gx /= l; gz /= l;
-      for (const p of PILLARS) { // rodea las columnas
-        const px = p.x - f.x, pz = p.z - f.z, d = Math.hypot(px, pz);
-        if (d < p.r + 1.3 && (px * gx + pz * gz) / d > 0.4) {
-          const q = px * gz - pz * gx > 0 ? 1 : -1;
-          gx = -pz / d * q; gz = px / d * q;
-        }
-      }
+      ({ x: gx, z: gz } = steer(f, gx / l, gz / l));
       inp.x = gx * L.spd; inp.z = gz * L.spd;
     }
     return inp;
+  }
+
+  // Rodea las columnas en vez de quedarse empujando
+  function steer(f, x, z) {
+    const l = Math.hypot(x, z); if (l < 0.01) return { x, z };
+    let gx = x / l, gz = z / l;
+    for (const p of PILLARS) {
+      const px = p.x - f.x, pz = p.z - f.z, d = Math.hypot(px, pz);
+      if (d < p.r + 1.3 && (px * gx + pz * gz) / d > 0.4) { const q = px * gz - pz * gx > 0 ? 1 : -1; gx = -pz / d * q; gz = px / d * q; }
+    }
+    return { x: gx * l, z: gz * l };
   }
 
   function keepIn(p, r) { // no atraviesa columnas ni el muro
@@ -277,6 +281,6 @@ const Sim = (() => {
   }
 
   const ranking = s => s.f.map((f, i) => ({ i, name: f.name, ko: f.ko, deaths: f.deaths })).sort((a, b) => b.ko - a.ko || a.deaths - b.deaths);
-  return { R, TYPES, SHIELD, LEVELS, PILLARS, MATCH, HAND, range, create, step, reach, aim, ranking };
+  return { R, TYPES, SHIELD, LEVELS, PILLARS, MATCH, HAND, range, create, step, reach, aim, steer, ranking };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
