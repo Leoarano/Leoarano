@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Las puertas lógicas</title>
+<meta name="claude:search" content="Juego de lógica en español sobre el problema SAT. La persona mueve palancas de sí o no para abrir a la vez todas las puertas de un pasillo, cada una con su condición, y guía a un erizo hasta una manzana. Seis pasillos enseñan o, no, deducción, contradicciones y la idea de los problemas NP. Fondo turquesa, puertas de madera y palancas amarillas.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@700;800&family=Nunito:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#86d3cc,#0c2b30);--ink:light-dark(#0d3036,#e8f6f0);--paper:light-dark(#fff,#16404a);--line:light-dark(#c4dcda,#34606a);--floor:light-dark(#4fa9a4,#1d555c);--btn:light-dark(#0f4750,#ffd54a);--btnink:light-dark(#fff,#0d3036);--red:light-dark(#c22a1d,#ff8b7a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 Nunito,system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:20px 16px 48px}
+h1,h2{font-family:Grandstander,Nunito,sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:24px}p{margin:8px 0}
+header{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;justify-content:space-between;margin-bottom:16px}
+nav{display:flex;gap:6px}
+button{font:inherit;font-weight:800;color:inherit;min-height:44px;padding:8px 16px;border-radius:12px;border:2px solid var(--ink);background:none;cursor:pointer}
+button:disabled{cursor:default}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+nav button{width:44px;padding:0;position:relative}
+nav button[aria-current=true],.main{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+nav .ok::after{content:"";position:absolute;right:-4px;top:-4px;width:14px;height:14px;border-radius:50%;background:var(--red);border:2px solid var(--bg)}
+.game{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:680px){.game{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:start}}
+#sw{display:flex;flex-wrap:wrap;gap:8px;position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0}
+#sw button{flex:1 1 0;min-width:48px;padding:6px 2px;line-height:1.2;background:var(--paper);display:grid;justify-items:center;gap:4px}
+#sw b{font:800 22px/1 Grandstander,sans-serif}
+#sw i{width:38px;height:20px;border-radius:10px;background:#8aa5a6;position:relative}
+#sw i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+#sw [aria-pressed=true]{background:#ffd02e;color:#0d3036}#sw [aria-pressed=true] i{background:#0f4750}#sw [aria-pressed=true] i::after{left:20px}
+#hall{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));position:relative;margin-top:8px}
+.cell{padding:0 5px 48px;display:flex;background:linear-gradient(var(--floor),var(--floor)) bottom/100% 44px no-repeat;margin-bottom:14px;position:relative}
+.down::after{content:"";position:absolute;bottom:-14px;height:14px;width:44px;background:var(--floor)}
+.down.r::after{right:0}.down.l::after{left:0}
+.door{flex:1;min-height:122px;border-radius:40px 40px 0 0;padding:14px 4px 8px;background:#7a4120;border:5px solid #4d2611;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:background .2s}
+.door.o{background:#fff3c4;border-color:#d9a300}
+.lit{font-weight:800;line-height:1.2;padding:3px 10px;border-radius:9px;background:#4d2611;color:#fff;white-space:nowrap}
+.o .lit{background:#efdfa2;color:#5d4a10}.o .lit.t{background:#17653b;color:#fff}
+.door em{font:800 18px/1 Grandstander,sans-serif}.o em{color:#5d4a10}
+.door small{font-size:13px;font-weight:700;line-height:1}.o small{color:#5d4a10}
+.end{align-items:end;justify-content:center;padding-bottom:2px}.end svg{width:64px;height:64px}
+#hero{position:absolute;width:52px;height:40px;transition:left .3s,top .3s;z-index:2}
+aside{background:var(--paper);border-radius:20px;padding:20px}
+#say{min-height:3em}.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.big{font:800 24px/1.3 Grandstander,sans-serif}
+.bar{height:14px;border-radius:7px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--btn)}
+table{width:100%;border-collapse:collapse;margin:10px 0}th,td{text-align:left;padding:5px 4px;border-bottom:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){*,*::after{transition:none!important}}
+</style></head><body><main>
+<header><h1>Las puertas lógicas</h1><nav id="nav" aria-label="Pasillos"></nav></header>
+<div class="game">
+<div><p>Abre todas las puertas a la vez. A cada una le basta con <strong>una</strong> de sus condiciones.</p><div id="sw" role="group" aria-label="Palancas"></div><div id="hall"></div></div>
+<aside><h2 id="name"></h2><p id="say" aria-live="polite"></p><div id="why"></div>
+<p id="cnt"></p><div class="bar"><i id="fill"></i></div>
+<div class="tools"><button id="hint">Pista</button><button id="no">Es imposible</button><button id="reset">Empezar de nuevo</button></div></aside>
+</div></main>
+<script>
+// Cada puerta es una lista: 1 = «A sí», -1 = «A no», 2 = «B sí»... Se abre si se cumple al menos una.
+const L=[
+{n:2,doors:[[1,2],[-1,2]],hint:'¿Hay una palanca que sirva para las dos puertas a la vez?',
+ title:'La palabra «o»',why:'Con «o» basta que se cumpla una de las opciones. Pero todas las puertas deben abrirse a la vez: por dentro es «o», entre puertas es «y».'},
+{n:3,doors:[[1,2],[-1,3],[-2,-3]],hint:'Prueba a poner A en sí. ¿Qué te obliga a hacer la puerta 2?',
+ title:'La palabra «no»',why:'«A no o C sí» significa lo mismo que «si A es sí, entonces C tiene que ser sí». Una puerta puede esconder un «si… entonces…».'},
+{n:4,doors:[[1],[-1,2],[-2,-3],[3,4]],hint:'Empieza por la puerta que solo tiene una opción. Esa no te deja elegir.',
+ title:'Deducir en cadena',why:'La puerta 1 obliga a A. Con A fijada, la 2 obliga a B, la 3 obliga a C y la 4 obliga a D. Llegaste sin adivinar: razonar te ahorra probar las 16 combinaciones.'},
+{n:4,doors:[[-1,2,3],[-1,-2,3],[-2,-3,-4],[1,2,4],[1,2,-4],[-1,2,-3],[-1,-2,4],[1,-2,4]],hint:'Supón que A y B están en no. ¿Qué te piden entonces las puertas 4 y 5? Si se contradicen, esa suposición era falsa.',
+ title:'Suponer y retroceder',why:'Cuando nada es obligatorio, supones algo y sigues las consecuencias. Si chocas, vuelves atrás sabiendo que era falso. Los programas que resuelven estos problemas usan esta idea.'},
+{n:2,doors:[[1,2],[1,-2],[-1,2],[-1,-2]],hint:'Solo hay 4 combinaciones. Pruébalas todas y fíjate en qué puerta falla cada vez.',bad:1,
+ title:'Contradicción',why:'Este pasillo no tiene salida, y lo puedes demostrar: cada combinación choca con alguna puerta.'},
+{n:6,doors:[[3,5,-6],[1,-2,6],[-1,4,6],[-2,-3,-6],[2,-3,-6],[-2,-3,-5],[-4,5,6],[-2,-5,-6],[-1,4,-6],[3,-5,-6],[2,-5,6],[2,4,5]],hint:'Elige una palanca y supón un valor. Busca puertas a las que solo les quede una opción y sigue la cadena.',
+ title:'Problemas NP',why:'Comprobar una respuesta es rápido: miras 12 puertas y listo. Encontrarla puede ser mucho más difícil, porque cada palanca nueva duplica las combinaciones. Así son los problemas NP: fáciles de comprobar. Este se llama SAT y es de los más difíciles de ese grupo. Nadie sabe si existe un método siempre rápido para resolverlo; es la famosa pregunta «P o NP».'}
+];
+const $=id=>document.getElementById(id),AB='ABCDEF';
+let lv=0,on=[],seen=[],end='',msg='',solved={};
+try{const s=JSON.parse(localStorage.getItem('puertas')||'{}');solved=s.solved||{};lv=L[s.lv]?s.lv:0}catch(e){}
+const save=()=>{try{localStorage.setItem('puertas',JSON.stringify({solved,lv}))}catch(e){}};
+const yes=(l,v)=>v[Math.abs(l)-1]===(l>0),isOpen=(d,v)=>d.some(l=>yes(l,v));
+const combos=n=>Array.from({length:2**n},(_,m)=>Array.from({length:n},(_,i)=>!!(m>>i&1)));
+const HERO='<svg viewBox="0 0 52 40" aria-hidden="true"><path d="M4 32L1 24l5-1-3-8 7 1 0-8 7 4 3-8 6 6 6-5 2 8 7 0-1 7c5 2 9 6 11 9 1 3-2 4-5 4z" fill="#5a3820"/><path d="M33 33c-3-8 0-14 6-13 6 2 10 6 12 9 1 3-2 4-5 4z" fill="#e8bd86"/><circle cx="41" cy="25" r="2" fill="#1b130c"/><circle cx="50" cy="29" r="2.5" fill="#1b130c"/><path d="M12 32v5M20 32v5M32 32v5M39 32v5" stroke="#c98f58" stroke-width="5" stroke-linecap="round"/></svg>';
+const APPLE='<svg viewBox="-34 -38 68 72" role="img" aria-label="Manzana"><path d="M0-14C-12-24-30-15-27 5-25 22-10 30 0 24 10 30 25 22 27 5 30-15 12-24 0-14Z" fill="#d8322a"/><path d="M0-14C12-24 30-15 27 5 25 22 10 30 0 24 14 14 16-4 9-17Z" fill="#a81f1d"/><ellipse cx="-14" cy="-3" rx="5" ry="8" fill="#ff8d78"/><path d="M0-13Q0-24 5-29" stroke="#5b3a1c" stroke-width="5" fill="none"/><path d="M4-22Q14-34 25-27 17-15 4-22Z" fill="#2f8a45"/></svg>';
+function place(){const c=$('hall').querySelector('[data-here]');if(c){$('hero').style.left=c.offsetLeft+c.offsetWidth/2-(c.classList.contains('end')?58:26)+'px';$('hero').style.top=c.offsetTop+c.offsetHeight-42+'px'}}
+function draw(){
+  const l=L[lv],D=l.doors,shut=D.findIndex(d=>!isOpen(d,on)),here=shut<0?D.length:shut,nOpen=D.filter(d=>isOpen(d,on)).length,all=2**l.n;
+  $('nav').innerHTML=L.map((q,i)=>`<button data-l="${i}" class="${solved[i]?'ok':''}" aria-current="${i===lv}" aria-label="Pasillo ${i+1}${solved[i]?', resuelto':''}">${i+1}</button>`).join('');
+  if($('sw').children.length!==l.n)$('sw').innerHTML=on.map((_,i)=>`<button data-s="${i}"><b>${AB[i]}</b><i></i><span></span></button>`).join('');
+  [...$('sw').children].forEach((b,i)=>{b.setAttribute('aria-pressed',on[i]);b.lastChild.textContent=on[i]?'sí':'no';b.disabled=!!end});
+  const old=$('hero');
+  $('hall').innerHTML=Array.from({length:D.length+1},(_,i)=>{
+    const r=Math.floor(i/3),c=r%2?2-i%3:i%3,turn=i%3===2&&i<D.length?` down ${r%2?'l':'r'}`:'',pos=`style="grid-row:${r+1};grid-column:${c+1}" ${i===here?'data-here':''}`;
+    if(i===D.length)return`<div class="cell end" ${pos}>${APPLE}</div>`;
+    const o=isOpen(D[i],on);
+    return`<div class="cell${turn}" ${pos}><div class="door ${o?'o':''}" role="group" aria-label="Puerta ${i+1}, ${o?'abierta':'cerrada'}"><em>${i+1}</em>${D[i].map(x=>`<span class="lit ${yes(x,on)?'t':''}">${AB[Math.abs(x)-1]} ${x>0?'sí':'no'}</span>`).join('<small>o</small>')}</div></div>`}).join('');
+  if(old)$('hall').append(old);else $('hall').insertAdjacentHTML('beforeend',`<div id="hero">${HERO}</div>`);
+  $('hero').getBoundingClientRect();place();
+  $('name').textContent=end?l.title:'Pasillo '+(lv+1);
+  $('say').textContent=msg||(seen.length<2?'Mueve las palancas y mira qué puertas se abren y cuáles se cierran. Ojo: algún pasillo podría no tener salida.':`${nOpen} de ${D.length} puertas abiertas. El erizo espera en la puerta ${here+1}.`);
+  let w='';
+  if(end){w=`<p>${l.why}</p>`;
+    if(l.bad)w+=`<table><tr><th>A</th><th>B</th><th>Se cierra</th></tr>${combos(2).map(v=>`<tr><td>${v[0]?'sí':'no'}</td><td>${v[1]?'sí':'no'}</td><td>Puerta ${D.findIndex(d=>!isOpen(d,v))+1}</td></tr>`).join('')}</table>`;
+    if(lv===5)w+='<table><tr><th>Palancas</th><th>Combinaciones</th></tr><tr><td>6</td><td>64</td></tr><tr><td>20</td><td>más de un millón</td></tr><tr><td>50</td><td>más de mil billones</td></tr></table>';
+    if(lv<5)w+='<button class="main" data-next>Siguiente pasillo</button>'}
+  $('why').innerHTML=w;
+  $('cnt').textContent=`Has visto ${seen.length} de ${all} combinaciones posibles`;
+  $('fill').style.width=seen.length/all*100+'%';
+  $('hint').hidden=$('no').hidden=!!end;
+}
+function load(i){lv=i;on=Array(L[i].n).fill(false);seen=[on.join()];end='';msg='';save();draw()}
+function finish(t){end='1';msg=t;solved[lv]=1;save()}
+function flip(i){if(end)return;on[i]=!on[i];msg='';if(!seen.includes(on.join()))seen.push(on.join());
+  if(L[lv].doors.every(d=>isOpen(d,on)))finish('¡Todas abiertas! El erizo llegó a su manzana.');draw()}
+$('sw').onclick=e=>{const b=e.target.closest('[data-s]');if(b)flip(+b.dataset.s)};
+$('nav').onclick=e=>{const b=e.target.closest('[data-l]');if(b)load(+b.dataset.l)};
+$('why').onclick=e=>{if(e.target.closest('[data-next]')){load(lv+1);scrollTo(0,0)}};
+$('reset').onclick=()=>load(lv);
+$('hint').onclick=()=>{msg=L[lv].hint;draw()};
+$('no').onclick=()=>{if(L[lv].bad)finish('¡Correcto! No hay ninguna combinación que funcione.');else msg='Este pasillo sí tiene salida. Para afirmar que algo es imposible hay que descartar todas las combinaciones.';draw()};
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const i=AB.indexOf(e.key.toUpperCase());if(e.key.length===1&&i>=0&&i<L[lv].n)flip(i)});
+const ro=new ResizeObserver(place);ro.observe($('hall'));
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({lv,on,seen,end,msg}));
+function start(d){if(d&&L[d.lv]&&d.on?.length===L[d.lv].n){({lv,on,seen,end,msg}=d);draw()}else load(lv)}
+hot?.ready?hot.ready(start):start(hot?.data);
+</script></body></html>
