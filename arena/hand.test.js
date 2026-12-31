@@ -16,4 +16,6 @@ for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1], [2.5, 0], [4, 1]]) { const s 
 { const s = sim(); s.a(1.2, 0, 150); s.a(-1.2, 0, 250); s.q(200); assert(s.out.x < -0.9, 'media vuelta'); s.a(0, -1.2, 250); s.q(200); assert(s.out.z < -0.9 && Math.abs(s.out.x) < 0.3, 'giro'); }
 { const s = sim(); for (let i = 0; i < 30; i++) { s.a(1.3 * (i % 2 ? 1 : -1), 0, 200); s.a(0, 0, 200, i % 3 === 0); s.q(130, true); } s.a(0, 0, 100); s.q(350); assert.equal(s.q(4000), 0, 'tras 30 lanzamientos en ráfaga, el centro sigue siendo el centro'); }
 { const s = sim(); s.a(0.5, 0, 200); s.q(1500); assert.equal(s.q(4000), 0, 'descansar cerca del centro también detiene'); }
+// Con la sensibilidad más alta el mismo temblor pesa más, y aun así la mano quieta no camina
+{ const st = makeStick(), hi = 0.06 * 0.19 / 0.32; let t = 0; for (let i = 0; i < 900; i++) { t += 33; const o = st(rnd() * 0.02, rnd() * 0.02, hi, t, i < 10); assert(!o.x && !o.z, 'temblor con sensibilidad muy alta'); } }
 console.log('mano ok');

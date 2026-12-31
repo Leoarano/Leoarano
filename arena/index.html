@@ -86,6 +86,10 @@ fieldset input:focus-visible+label{outline:3px solid #fff}
 .go.alt{background:var(--cream);color:var(--wine);box-shadow:0 5px 0 #b8955f;font-size:20px;min-height:46px}
 .go:disabled{opacity:.6}
 .card p{margin:0;font-size:13px}
+#sensl{display:flex;align-items:center;gap:10px;min-height:36px;font-size:15px;touch-action:none}
+#sens{flex:1;height:36px;margin:0;accent-color:var(--gold);cursor:pointer}
+#sensv{width:66px;font-size:15px;color:var(--gold);text-align:right;white-space:nowrap}
+#hud>#sensl{position:absolute;left:50%;top:62%;transform:translateX(-50%);width:min(380px,60vw);padding:6px 16px;border-radius:14px;background:var(--wine);pointer-events:auto}
 #rank{grid-template-rows:repeat(5,auto)}
 #rank li{gap:8px;padding:2px 8px;border-radius:7px;font-size:15px}
 #rank span{flex:1}
@@ -114,6 +118,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
     <div class="card">
       <fieldset id="lvl" aria-label="Dificultad"></fieldset>
       <fieldset id="side" aria-label="Mano con la que peleas"><input type="radio" name="side" id="diestro" value="diestro" checked><label for="diestro">Soy diestro</label><input type="radio" name="side" id="zurdo" value="zurdo"><label for="zurdo">Soy zurdo</label></fieldset>
+      <div id="sensbox"><label id="sensl">Sensibilidad<input type="range" id="sens" min="1" max="5" step="1" value="3"><b id="sensv"></b></label></div>
       <button class="go" id="play" disabled>Pelear</button>
       <p id="note" role="status">Cargando el coliseo…</p>
     </div>
