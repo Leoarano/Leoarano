@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Puertas de bits</title>
+<meta name="claude:search" content="Juego de lógica en español: un erizo cruza pasillos de puertas y cada puerta es una condición sobre bits de 0 y 1. Al abrirlas todas se factoriza un semiprimo equilibrado de 6, 8 o 10 bits. Dos pasillos más muestran el tamaño real de los casos de 100 y 1000 bits. Fondo turquesa, puertas de madera, palancas de bits.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@700;800&family=IBM+Plex+Mono:wght@600;700&family=Nunito:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#86d3cc,#0c2b30);--ink:light-dark(#0d3036,#e8f6f0);--paper:light-dark(#fff,#16404a);--line:light-dark(#c4dcda,#34606a);--soft:light-dark(#4a6e73,#a9c6c4);--floor:light-dark(#4fa9a4,#1d555c);--btn:light-dark(#0f4750,#ffd54a);--btnink:light-dark(#fff,#0d3036);--red:light-dark(#c22a1d,#ff8b7a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 Nunito,system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:20px 16px 48px}
+h1,h2{font-family:Grandstander,Nunito,sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,5vw,46px)}h2{font-size:24px}p{margin:8px 0}
+header{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;justify-content:space-between;margin-bottom:12px}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+button{font:inherit;font-weight:800;color:inherit;min-height:44px;padding:8px 16px;border-radius:12px;border:2px solid var(--ink);background:none;cursor:pointer}
+button:disabled{cursor:default}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+nav button{width:52px;padding:0;position:relative;font-size:15px}
+nav button[aria-current=true],.main{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+nav .ok::after{content:"";position:absolute;right:-4px;top:-4px;width:14px;height:14px;border-radius:50%;background:var(--red);border:2px solid var(--bg)}
+.game{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:680px){.game{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:start}}
+#sw{display:flex;flex-wrap:wrap;gap:4px;position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0}
+#sw .g{display:flex;gap:4px;margin-right:10px}
+#sw button{min-width:52px;padding:5px 4px;line-height:1.1;background:var(--paper);display:grid;justify-items:center;gap:2px}
+#sw small{font:700 12px "IBM Plex Mono",monospace;color:var(--soft)}
+#sw b{font:700 22px/1 "IBM Plex Mono",monospace}
+#sw [aria-pressed=true]{background:#ffd02e;color:#0d3036}#sw [aria-pressed=true] small{color:#5d4a10}
+#hall{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));position:relative;margin-top:6px}
+.cell{padding:0 5px 44px;display:flex;background:linear-gradient(var(--floor),var(--floor)) bottom/100% 40px no-repeat;margin-bottom:14px;position:relative}
+.down::after{content:"";position:absolute;bottom:-14px;height:14px;width:40px;background:var(--floor)}
+.down.r::after{right:0}.down.l::after{left:0}
+.door{flex:1;min-height:116px;border-radius:38px 38px 0 0;padding:10px 4px 8px;background:#7a4120;border:5px solid #4d2611;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;transition:background .2s}
+.door.o{background:#fff3c4;border-color:#d9a300}
+.door em{font:800 15px/1 Grandstander,sans-serif;font-style:normal}.o em{color:#5d4a10}
+.lit{font:700 15px "IBM Plex Mono",monospace;padding:3px 9px;border-radius:8px;background:#4d2611;color:#fff;white-space:nowrap}
+.o .lit{background:#efdfa2;color:#5d4a10}.o .lit.t{background:#17653b;color:#fff}
+.door small{font:700 13px Nunito,sans-serif;line-height:1;opacity:.75}.o small{color:#5d4a10}
+.end{align-items:end;justify-content:center;padding-bottom:2px}.end svg{width:60px;height:60px}
+#hero{position:absolute;width:52px;height:40px;transition:left .3s,top .3s;z-index:2}
+aside{background:var(--paper);border-radius:20px;padding:20px}
+#say{min-height:3em}.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.calc{font:700 16px "IBM Plex Mono",monospace;background:var(--bg);border-radius:12px;padding:12px;margin-top:12px;word-break:break-all}
+.calc span{color:var(--soft);font-size:13px}
+.tag{display:inline-block;font:800 13px Nunito,sans-serif;padding:2px 9px;border-radius:999px;background:var(--line)}
+.tag.ok{background:#17653b;color:#fff}
+.bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--btn)}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0}
+th,td{text-align:left;padding:5px 4px;border-bottom:1px solid var(--line)}th{font-size:13px;color:var(--soft)}
+td.num,th.num{text-align:right;font-family:"IBM Plex Mono",monospace;font-weight:700}
+.note{font-size:14px;color:var(--soft)}
+.huge{background:var(--bg);border-radius:12px;padding:12px;margin-top:10px;text-align:center;font-weight:800}
+@media(prefers-reduced-motion:reduce){*,*::after{transition:none!important}}
+</style></head><body><main>
+<header><h1>Puertas de bits</h1><nav id="nav" aria-label="Pasillos"></nav></header>
+<div class="game">
+<div><p id="intro">Cada palanca es un bit: 0 o 1. Cada puerta es una condición y se abre si se cumple <strong>al menos una</strong> de sus opciones. Ábrelas todas y los bits formarán los dos factores de N.</p>
+<div id="sw" role="group" aria-label="Bits"></div><div id="hall"></div></div>
+<aside><h2 id="name"></h2><p id="say" aria-live="polite"></p>
+<div class="calc" id="calc"></div>
+<div id="why"></div>
+<p id="cnt" class="note"></p><div class="bar"><i id="fill"></i></div>
+<div class="tools"><button id="hint">Pista</button><button id="reset">Empezar de nuevo</button><button id="give">Ver la respuesta</button></div></aside>
+</div></main>
+<script>
+{
+const DATA={"play":[{"n":"35","p":"7","q":"5","bits":6,"pb":3,"qb":3,"names":["p1","q1"],"models":[[0,1],[1,0]],"doors":[[-1,-2],[1,2]],"free":2},{"n":"143","p":"13","q":"11","bits":8,"pb":4,"qb":4,"names":["p1","p2","q1","q2"],"models":[[0,1,1,0],[1,0,0,1]],"doors":[[2,-3,4],[-1,-2,4],[-1,2,4],[1,3,-4],[-2,-3,-4],[1,3,4],[2,-3,-4],[-2,3,-4]],"free":4},{"n":"899","p":"31","q":"29","bits":10,"pb":5,"qb":5,"names":["p1","p2","p3","q1","q2","q3"],"models":[[0,1,1,1,1,1],[1,1,1,0,1,1]],"doors":[[-1,-2,-4],[-1,3,-6],[2,4,6],[-1,4,5],[-2,-3,6],[1,2,-5],[2,-3,4],[-1,2,-4],[1,-4,5],[1,4,5],[-2,3,-5],[1,4,-5]],"free":6}],"big":[{"n":"797060587147096913032453558921","p":"842652396128173","q":"945894880035277","bits":100,"pb":50,"qb":50,"vars":7501,"cls":46801,"window":[[-1,-51,102],[-2,-51,103],[-3,-51,104],[-4,-51,105],[-5,-51,106],[-6,-51,107],[-7,-51,108],[-8,-51,109],[-9,-51,110],[-10,-51,111],[-11,-51,112],[-12,-51,113]]},{"n":"6028500213294996711695345164388606341567871701628206962058387024973266069365901533993547436582971167903202176229962636351555279283934457538216449508834611692515393688438274501132114913998344292004299340252848276809058903332313708298736095753534196972386995594896150208531202438610889332519260353480979","p":"2388156316666813992317238360485915527960517873082993405183773316910783106314728742144356355945800108246048423409695443735376722419886487492276636663839","q":"2524332335878694043104912614188970513593756605327643077145662080004815665893528337655175475110652468421416202108799644319106760805663357309301772421261","bits":1000,"pb":500,"qb":500,"vars":750001,"cls":4743001,"window":[[-1,-501,1002],[-2,-501,1003],[-3,-501,1004],[-4,-501,1005],[-5,-501,1006],[-6,-501,1007],[-7,-501,1008],[-8,-501,1009],[-9,-501,1010],[-10,-501,1011],[-11,-501,1012],[-12,-501,1013]]}]};
+const L=[...DATA.play,...DATA.big.map(b=>({...b,huge:1}))];
+const TXT=[
+ {hint:'Solo hay 4 combinaciones. Pruébalas todas: las dos puertas no pueden estar contentas con los mismos bits.',
+  title:'Un bit es un interruptor',
+  why:'Con 2 bits libres hay 4 combinaciones y dos de ellas sirven: son la misma pareja de factores al derecho y al revés. 7 × 5 y 5 × 7 son el mismo resultado.'},
+ {hint:'Fíjate en las puertas que repiten el mismo bit. Si dos puertas te piden cosas contrarias sobre q2, el otro bit de cada una queda forzado.',
+  title:'Deducir sin adivinar',
+  why:'Con 4 bits libres hay 16 combinaciones, pero no hace falta probarlas. Dos puertas que se contradicen en un bit te obligan a fijar otro, y de ahí sale el resto en cadena.'},
+ {hint:'Empieza suponiendo que p1 es 1. Mira qué puertas se cierran y sigue la cadena hasta que choques o llegues al final.',
+  title:'Factorizar es esto',
+  why:'Acabas de factorizar 899 = 31 × 29 resolviendo condiciones lógicas, que es justo lo que hace un resolvedor SAT. Con 6 bits libres eran 64 combinaciones. Cada bit nuevo las duplica.'},
+ {hint:'',title:'100 bits',
+  why:'Este pasillo existe de verdad, pero es imposible recorrerlo a mano. Un dato importante: una computadora normal sí factoriza 100 bits en segundos, aunque no así, sino con criba de cuerpos de números.'},
+ {hint:'',title:'1000 bits',
+  why:'Aquí ya no llega nadie. El récord público es RSA-250, de 829 bits, logrado en 2020 con unos 2.700 años de cómputo de un núcleo. RSA-2048 sigue sin factorizarse, y por eso sostiene buena parte del cifrado que usas a diario.'}];
+const $=id=>document.getElementById(id),fmt=n=>n.toLocaleString('es',{useGrouping:'always'});
+let lv=0,on=[],seen=[],end='',msg='',solved={};
+try{const s=JSON.parse(localStorage.getItem('bits')||'{}');solved=s.solved||{};lv=L[s.lv]?s.lv:0}catch(e){}
+const save=()=>{try{localStorage.setItem('bits',JSON.stringify({solved,lv}))}catch(e){}};
+const yes=(l,v)=>v[Math.abs(l)-1]===(l>0?1:0),isOpen=(d,v)=>d.some(l=>yes(l,v));
+// nombre de cada variable: bits de p, bits de q, y las auxiliares del multiplicador
+function vname(l,i){if(l.names)return l.names[i];
+ if(i<l.pb)return'p'+i;if(i<l.pb+l.qb)return'q'+(i-l.pb);return'a'+(i-l.pb-l.qb+1)}
+const lit=(l,x)=>vname(l,Math.abs(x)-1)+' = '+(x>0?1:0);
+function factors(l){let p=(1n<<BigInt(l.pb-1))|1n,q=(1n<<BigInt(l.qb-1))|1n;
+ l.names.forEach((nm,i)=>{if(on[i]){const b=1n<<BigInt(nm.slice(1));if(nm[0]==='p')p|=b;else q|=b}});return[p,q]}
+const HERO='<svg viewBox="0 0 52 40" aria-hidden="true"><path d="M4 32L1 24l5-1-3-8 7 1 0-8 7 4 3-8 6 6 6-5 2 8 7 0-1 7c5 2 9 6 11 9 1 3-2 4-5 4z" fill="#5a3820"/><path d="M33 33c-3-8 0-14 6-13 6 2 10 6 12 9 1 3-2 4-5 4z" fill="#e8bd86"/><circle cx="41" cy="25" r="2" fill="#1b130c"/><circle cx="50" cy="29" r="2.5" fill="#1b130c"/><path d="M12 32v5M20 32v5M32 32v5M39 32v5" stroke="#c98f58" stroke-width="5" stroke-linecap="round"/></svg>';
+const APPLE='<svg viewBox="-34 -38 68 72" role="img" aria-label="Manzana"><path d="M0-14C-12-24-30-15-27 5-25 22-10 30 0 24 10 30 25 22 27 5 30-15 12-24 0-14Z" fill="#d8322a"/><path d="M0-14C12-24 30-15 27 5 25 22 10 30 0 24 14 14 16-4 9-17Z" fill="#a81f1d"/><ellipse cx="-14" cy="-3" rx="5" ry="8" fill="#ff8d78"/><path d="M0-13Q0-24 5-29" stroke="#5b3a1c" stroke-width="5" fill="none"/><path d="M4-22Q14-34 25-27 17-15 4-22Z" fill="#2f8a45"/></svg>';
+function place(){const c=$('hall').querySelector('[data-here]'),h=$('hero');if(!c||!h)return;
+ h.style.left=c.offsetLeft+c.offsetWidth/2-(c.classList.contains('end')?56:26)+'px';h.style.top=c.offsetTop+c.offsetHeight-40+'px'}
+function draw(){
+ const l=L[lv],D=l.huge?l.window:l.doors;
+ $('nav').innerHTML=L.map((q,i)=>`<button data-l="${i}" class="${solved[i]?'ok':''}" aria-current="${i===lv}" aria-label="Pasillo de ${q.bits} bits${solved[i]?', resuelto':''}">${q.bits}</button>`).join('');
+ $('name').textContent=end?TXT[lv].title:`N de ${l.bits} bits`;
+ if(l.huge){$('sw').innerHTML='';$('intro').textContent='Las mismas reglas, pero con un N de verdad. Estas son las primeras 12 puertas del pasillo completo.'}
+ else{
+  $('intro').innerHTML='Cada palanca es un bit: 0 o 1. Cada puerta es una condición y se abre si se cumple <strong>al menos una</strong> de sus opciones. Ábrelas todas y los bits formarán los dos factores de N.';
+  $('sw').innerHTML=on.map((_,i)=>i%3===0?'</div><div class="g">':'').join('').slice(6)&&
+   on.map((v,i)=>`${i%3===0?(i?'</div>':'')+'<div class="g">':''}<button data-s="${i}" aria-pressed="${!!v}" aria-label="bit ${l.names[i]}"><small>${l.names[i]}</small><b>${v}</b></button>`).join('')+'</div>'}
+ const old=$('hero');
+ $('hall').innerHTML=Array.from({length:D.length+1},(_,i)=>{
+  const r=Math.floor(i/3),c=r%2?2-i%3:i%3,turn=i%3===2&&i<D.length?` down ${r%2?'l':'r'}`:'';
+  const here=l.huge?i===0:(D.findIndex(d=>!isOpen(d,on))<0?D.length:D.findIndex(d=>!isOpen(d,on)))===i;
+  const pos=`style="grid-row:${r+1};grid-column:${c+1}" ${here?'data-here':''}`;
+  if(i===D.length)return`<div class="cell end" ${pos}>${l.huge?`<div class="huge">…y ${fmt(l.cls-D.length)} puertas más</div>`:APPLE}</div>`;
+  const o=!l.huge&&isOpen(D[i],on);
+  return`<div class="cell${turn}" ${pos}><div class="door ${o?'o':''}" role="group" aria-label="Puerta ${i+1}, ${o?'abierta':'cerrada'}"><em>${i+1}</em>${D[i].map(x=>`<span class="lit ${!l.huge&&yes(x,on)?'t':''}">${lit(l,x)}</span>`).join('<small>o</small>')}</div></div>`}).join('');
+ if(old)$('hall').append(old);else if(!l.huge)$('hall').insertAdjacentHTML('beforeend',`<div id="hero">${HERO}</div>`);
+ if(l.huge)$('hero')?.remove();else{$('hero').getBoundingClientRect();place()}
+ const nOpen=l.huge?0:D.filter(d=>isOpen(d,on)).length;
+ $('say').textContent=l.huge?`El pasillo completo tiene ${fmt(l.cls)} puertas y ${fmt(l.vars)} palancas. El erizo está en la puerta 1.`
+  :msg||(end?'¡Abriste todas las puertas! Los bits ya forman los dos factores.':`${nOpen} de ${D.length} puertas abiertas.`);
+ if(l.huge){
+  $('calc').innerHTML=`<span>N de ${l.bits} bits</span><br>${l.n.length>90?l.n.slice(0,90)+'…':l.n}`+
+   (end?`<br><br><span>p</span><br>${l.p.slice(0,45)}${l.p.length>45?'…':''}<br><span>q</span><br>${l.q.slice(0,45)}${l.q.length>45?'…':''}`:'');
+  $('cnt').textContent=`Combinaciones posibles: 2^${l.pb+l.qb-4}`;$('fill').style.width='0'}
+ else{
+  const[p,q]=factors(l),N=BigInt(l.n),r=p*q,win=r===N;
+  $('calc').innerHTML=`<span>tus bits</span><br>p = ${p.toString(2)} = ${p}<br>q = ${q.toString(2)} = ${q}<br>p × q = ${r} <span class="tag ${win?'ok':''}">${win?'= N':r>N?'mayor que N':'menor que N'}</span><br><span>objetivo</span><br>N = ${l.n}`;
+  $('cnt').textContent=`Has visto ${seen.length} de ${2**l.free} combinaciones posibles`;
+  $('fill').style.width=seen.length/2**l.free*100+'%'}
+ let w=end?`<p>${TXT[lv].why}</p>`:'';
+ if(l.huge)w+=`<p class="note">Los dos factores de arriba son correctos: se pueden comprobar multiplicando. Encontrarlos es lo imposible.</p><table><tr><th>Caso</th><th class="num">Palancas</th><th class="num">Puertas</th></tr>${L.map(x=>`<tr><td>${x.bits} bits</td><td class="num">${fmt(x.vars||x.free)}</td><td class="num">${fmt(x.cls||x.doors.length)}</td></tr>`).join('')}</table><p class="note">Las puertas de arriba son reales: salen del multiplicador binario que comprueba p × q = N. Las palancas <b>a1, a2…</b> son los cables internos de ese multiplicador.</p>`;
+ if(end&&lv<L.length-1)w+='<button class="main" data-next>Siguiente pasillo</button>';
+ $('why').innerHTML=w;
+ $('hint').hidden=!!end||!!l.huge;$('give').hidden=!!end;$('reset').hidden=!!l.huge;
+ $('give').textContent=l.huge?'Ver los dos factores':'Ver la respuesta';
+}
+function load(i){lv=i;const l=L[i];on=l.huge?[]:Array(l.free).fill(0);seen=l.huge?[]:[on.join()];
+ end='';msg='';save();draw()}
+function flip(i){if(end)return;on[i]^=1;msg='';if(!seen.includes(on.join()))seen.push(on.join());
+ const l=L[lv];if(l.doors.every(d=>isOpen(d,on))){end='1';solved[lv]=1;save()}draw()}
+$('sw').onclick=e=>{const b=e.target.closest('[data-s]');if(b)flip(+b.dataset.s)};
+$('nav').onclick=e=>{const b=e.target.closest('[data-l]');if(b){load(+b.dataset.l);scrollTo(0,0)}};
+$('why').onclick=e=>{if(e.target.closest('[data-next]')){load(lv+1);scrollTo(0,0)}};
+$('reset').onclick=()=>load(lv);
+$('hint').onclick=()=>{msg=TXT[lv].hint;draw()};
+$('give').onclick=()=>{const l=L[lv];if(l.huge){end='1';save();draw();return}
+ on=l.models[0].slice();seen.push(on.join());end='1';solved[lv]=1;msg='Esta es una de las dos respuestas: la otra es la misma pareja con los factores intercambiados.';save();draw()};
+const ro=new ResizeObserver(place);ro.observe($('hall'));
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({lv,on,seen,end,msg}));
+function start(d){if(d&&L[d.lv]&&(L[d.lv].huge||d.on?.length===L[d.lv].free)){({lv,on,seen,end,msg}=d);draw()}else load(lv)}
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script></body></html>
