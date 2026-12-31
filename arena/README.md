@@ -1,6 +1,6 @@
 # Coliseo de trastos
 
-Pelea 3D horizontal en un coliseo romano: espada, escudo y objetos que se atraen y se lanzan, contra 3 bots durante 2 minutos. Tres dificultades, modo diestro y zurdo.
+Pelea 3D horizontal en un coliseo romano: objetos que se atraen y se lanzan, y escudo para cubrirse, contra 8 bots durante 2 minutos. Tres dificultades, modo diestro y zurdo.
 
 - `sim.js`: reglas, sin gráficos (base para el multijugador). Prueba: `node arena/sim.test.js`
 - `models.js`, `game.js`: gráficos, controles y pantallas

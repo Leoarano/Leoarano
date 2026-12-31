@@ -1,9 +1,9 @@
 // Control con la mano. El video se analiza en el propio aparato y no se envía a nadie.
-// Puño = `fist`; cada golpe rápido con el puño suma uno a `swings`.
+// Puño = `fist`.
 // El análisis va en un hilo aparte, para que el juego no se frene.
 const Hand = (() => {
-  const s = { on: false, seen: false, fist: false, px: .5, py: .5, swings: 0, closedAt: -1e9 };
-  let det, video, stream, busy = false, lastT = -1, gone = 0, votes = 0, prev = null, lastSwing = 0;
+  const s = { on: false, seen: false, fist: false, px: .5, py: .5 };
+  let det, video, stream, busy = false, lastT = -1, gone = 0, votes = 0;
   const DIR = 'lib/mano/', SIZE = 17590000; // bytes que se bajan, para mostrar el avance
 
   // Se ejecuta en el hilo aparte. Recibe todo ya descargado, no usa la red
@@ -46,7 +46,7 @@ const Hand = (() => {
     if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('sin cámara'), { name: 'NotFoundError' });
     if (!stream) stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } } });
     try { video.srcObject = stream; await video.play(); await load(progress); } catch (e) { stop(); throw e; }
-    Object.assign(s, { on: true, seen: false, fist: false }); prev = null; votes = 0; busy = false;
+    Object.assign(s, { on: true, seen: false, fist: false }); votes = 0; busy = false;
   }
   function stop() { stream?.getTracks().forEach(t => t.stop()); stream = null; if (video) video.srcObject = null; Object.assign(s, { on: false, seen: false, fist: false }); }
 
@@ -55,21 +55,14 @@ const Hand = (() => {
   const openness = w => [[8, 5], [12, 9], [16, 13], [20, 17]].reduce((n, [tip, mcp]) => n + D(w[tip], w[0]) / D(w[mcp], w[0]), 0) / 4;
 
   function got1({ p, w, t }) {
-    if (!p) { if (t - gone > 300) { s.seen = false; prev = null; } return; }
-    gone = t; const o = s.open = openness(w), was = s.fist;
+    if (!p) { if (t - gone > 300) s.seen = false; return; }
+    gone = t; const o = s.open = openness(w);
     // Si se ve claro cambia al instante; si es dudoso espera otra lectura
     const want = o < 1.3 ? true : o > 1.5 ? false : s.fist, clear = o < 1.05 || o > 1.62;
     if (!s.seen || clear) { s.fist = want; votes = 0; } else if (want !== s.fist) { if (++votes >= 2) { s.fist = want; votes = 0; } } else votes = 0;
-    s.seen = true; if (s.fist && !was) s.closedAt = t;
-    // Centro de la palma, en espejo y sin deformar
-    const asp = video.videoWidth / video.videoHeight || 1.33, c = k => (p[0][k] + p[5][k] + p[9][k] + p[17][k]) / 4;
-    const x = (1 - c('x')) * asp, y = c('y'), palm = Math.hypot((p[0].x - p[9].x) * asp, p[0].y - p[9].y, (p[5].x - p[17].x) * asp, p[5].y - p[17].y);
-    s.tx = 1 - c('x'); s.ty = y;
-    if (prev && t > prev.t) { // golpe: el puño recorre rápido el ancho de una palma, o crece al acercarse
-      const dt = Math.min(.25, (t - prev.t) / 1000), v = s.speed = Math.hypot(x - prev.x, y - prev.y, (palm - prev.palm) * 1.5) / palm / dt;
-      if (s.fist && was && v > 2.4 && t - s.closedAt > 120 && t - lastSwing > 330) { s.swings++; lastSwing = t; }
-    }
-    prev = { x, y, palm, t };
+    s.seen = true;
+    // Centro de la palma, en espejo
+    const c = k => (p[0][k] + p[5][k] + p[9][k] + p[17][k]) / 4; s.tx = 1 - c('x'); s.ty = c('y');
   }
 
   // Cada cuadro del juego: manda la imagen nueva si el hilo está libre y suaviza el punto

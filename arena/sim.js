@@ -1,28 +1,26 @@
 // Reglas del juego, sin gráficos ni navegador: el estado es JSON puro y todo
 // jugador entra por `inputs`, para que un servidor pueda ejecutar lo mismo.
 const Sim = (() => {
-  const R = 11, FR = 0.5, SPEED = 5.4, GRAV = 12, VY = 2, HAND = 1.7, MATCH = 120;
+  const R = 18, FR = 0.42, SPEED = 5.4, GRAV = 12, VY = 2, HAND = 1.7, MATCH = 120;
   // v: velocidad al volar. slow: velocidad al cargarlo. lift: segundos para alzarlo.
   const TYPES = [
-    { id: 'botella', name: 'Botella', con: 'una botella', dmg: 10, v: 22, slow: 1, lift: 0.1, r: 0.28, n: 3, back: 3 },
-    { id: 'sandia', name: 'Sandía', con: 'una sandía', dmg: 20, v: 18, slow: 0.92, lift: 0.15, r: 0.42, n: 3, back: 3 },
-    { id: 'silla', name: 'Silla', con: 'una silla', dmg: 35, v: 15, slow: 0.82, lift: 0.25, r: 0.5, n: 3, back: 4 },
-    { id: 'barril', name: 'Barril', con: 'un barril', dmg: 50, v: 12.5, slow: 0.7, lift: 0.35, r: 0.55, n: 2, back: 5 },
-    { id: 'tele', name: 'Televisor', con: 'un televisor', dmg: 60, v: 11, slow: 0.62, lift: 0.45, r: 0.6, n: 2, back: 6 },
-    { id: 'refri', name: 'Refrigerador', con: 'un refrigerador', dmg: 100, v: 9, slow: 0.42, lift: 0.7, r: 0.7, n: 1, back: 12 },
+    { id: 'botella', name: 'Botella', con: 'una botella', dmg: 10, v: 22, slow: 1, lift: 0.1, r: 0.28, n: 6, back: 3 },
+    { id: 'sandia', name: 'Sandía', con: 'una sandía', dmg: 20, v: 18, slow: 0.92, lift: 0.15, r: 0.42, n: 6, back: 3 },
+    { id: 'silla', name: 'Silla', con: 'una silla', dmg: 35, v: 15, slow: 0.82, lift: 0.25, r: 0.5, n: 6, back: 4 },
+    { id: 'barril', name: 'Barril', con: 'un barril', dmg: 50, v: 12.5, slow: 0.7, lift: 0.35, r: 0.55, n: 4, back: 5 },
+    { id: 'tele', name: 'Televisor', con: 'un televisor', dmg: 60, v: 11, slow: 0.62, lift: 0.45, r: 0.6, n: 4, back: 6 },
+    { id: 'refri', name: 'Refrigerador', con: 'un refrigerador', dmg: 100, v: 9, slow: 0.42, lift: 0.7, r: 0.7, n: 2, back: 12 },
   ];
-  // Espada: siempre la llevas, no se lanza. at: cuándo pega. guard: hasta cuándo desvía objetos
-  const SWORD = { name: 'Espada', con: 'la espada', dmg: 15, reach: 2.1, arc: 1.25, at: 0.12, guard: 0.32, cd: 0.5 };
   // Escudo: cubre de frente mientras se mantiene. Se cansa, y si se agota te deja aturdido un momento
   const SHIELD = { arc: 1.25, slow: 0.4, drain: 0.22, regen: 0.3, pass: 0.25, big: 0.5, broken: 0.9 };
-  const FORCE = 4.6; // hasta dónde alcanzas a atraer un objeto
-  // Bots. spd: velocidad. err: error al apuntar. wait: lentitud. cut: ganas de espada
+  const FORCE = 5; // hasta dónde alcanzas a atraer un objeto
+  // Bots. spd: velocidad. err: error al apuntar. wait: lentitud. parry: uso del escudo
   const LEVELS = {
-    facil: { name: 'Fácil', spd: 0.68, err: 1.2, wait: 2.8, dodge: 0.05, cut: 0.7, parry: 0, melee: 0.1 },
-    medio: { name: 'Intermedio', spd: 0.79, err: 0.72, wait: 1.7, dodge: 0.22, cut: 1.6, parry: 0.12, melee: 0.2 },
-    dificil: { name: 'Difícil', spd: 0.88, err: 0.42, wait: 1, dodge: 0.45, cut: 2.4, parry: 0.35, melee: 0.3 },
+    facil: { name: 'Fácil', spd: 0.68, err: 1.2, wait: 2.8, dodge: 0.05, parry: 0 },
+    medio: { name: 'Intermedio', spd: 0.79, err: 0.72, wait: 1.7, dodge: 0.22, parry: 0.12 },
+    dificil: { name: 'Difícil', spd: 0.88, err: 0.42, wait: 1, dodge: 0.45, parry: 0.35 },
   };
-  const PILLARS = [[-4.6, -4.6], [4.6, -4.6], [-4.6, 4.6], [4.6, 4.6]].map(([x, z]) => ({ x, z, r: 0.85 }));
+  const PILLARS = [[-6, -6], [6, -6], [-6, 6], [6, 6], [0, -12.5], [0, 12.5], [-12.5, 0], [12.5, 0]].map(([x, z]) => ({ x, z, r: 0.75 }));
   const airTime = (VY + Math.sqrt(VY * VY + 2 * GRAV * HAND)) / GRAV;
   const range = t => TYPES[t].v * airTime;
 
@@ -46,10 +44,10 @@ const Sim = (() => {
   function create(seed, players) {
     const s = { rng: seed | 0, left: MATCH, over: false, f: [], o: [], ev: [] };
     players.forEach((p, i) => {
-      const a = Math.PI / 2 + i * 6.283 / players.length;
-      s.f.push({ name: p.name, bot: !!p.bot, lvl: p.lvl || 'dificil', sw: 9, cut: true, block: false, en: 1, x: Math.cos(a) * 8, z: Math.sin(a) * 8, vx: 0, vz: 0, kx: 0, kz: 0,
+      const a = Math.PI / 2 + 0.35 + i * 6.283 / players.length;
+      s.f.push({ name: p.name, bot: !!p.bot, lvl: p.lvl || 'dificil', block: false, en: 1, x: Math.cos(a) * R * 0.55, z: Math.sin(a) * R * 0.55, vx: 0, vz: 0, kx: 0, kz: 0,
         dx: -Math.cos(a), dz: -Math.sin(a), hp: 100, hold: -1, lift: 0, stun: 0, dead: 0, safe: 1.5, ko: 0, deaths: 0,
-        ai: { think: 0, target: -1, want: -1, wait: 1, side: 1, dodge: 0, melee: false, guard: false, cover: 0 } });
+        ai: { think: 0, target: -1, want: -1, wait: 1, side: 1, dodge: 0, guard: false, cover: 0 } });
     });
     TYPES.forEach((t, k) => { for (let i = 0; i < t.n; i++) s.o.push({ k, st: 'floor', ...freeSpot(s), y: 0, vx: 0, vy: 0, vz: 0, by: -1, t: 0 }); });
     return s;
@@ -96,7 +94,7 @@ const Sim = (() => {
     const f = s.f[i], ai = f.ai, L = LEVELS[f.lvl], inp = { x: 0, z: 0, act: false };
     ai.think -= dt; ai.wait -= dt; ai.dodge -= dt; ai.cover -= dt;
     if (ai.think <= 0 || ai.target < 0 || s.f[ai.target].dead > 0) {
-      ai.think = 2 + rnd(s) * 2; ai.melee = rnd(s) < L.melee; ai.side = rnd(s) < 0.5 ? -1 : 1;
+      ai.think = 2 + rnd(s) * 2; ai.side = rnd(s) < 0.5 ? -1 : 1;
       let b = 1e9; ai.target = -1;
       s.f.forEach((e, j) => { if (j !== i && !(e.dead > 0)) { const q = dist(f, e) + rnd(s) * 8; if (q < b) { b = q; ai.target = j; } } });
     }
@@ -106,12 +104,10 @@ const Sim = (() => {
         let b = 1e9; ai.want = -1;
         s.o.forEach((o, j) => { if (o.st === 'floor') { const q = dist(f, o) + rnd(s) * 5; if (q < b) { b = q; ai.want = j; } } });
       }
-      if (ai.melee && ai.target >= 0) { gx = s.f[ai.target].x - f.x; gz = s.f[ai.target].z - f.z; }
-      else if (ai.want >= 0) {
+      if (ai.want >= 0) {
         const o = s.o[ai.want]; gx = o.x - f.x; gz = o.z - f.z;
         if (dist(f, o) < 3 && reach(s, i) === ai.want && ai.wait <= 0) { inp.act = true; ai.wait = (0.5 + rnd(s) * 0.9) * L.wait; }
       }
-      if (s.f.some((e, j) => j !== i && !(e.dead > 0) && !(e.safe > 0) && dist(f, e) < SWORD.reach - 0.2) && rnd(s) < L.cut * dt) inp.sword = true;
     } else if (ai.target >= 0) {
       const e = s.f[ai.target], d = dist(f, e), k = s.o[f.hold].k, far = Math.min(range(k) * 0.75, 9), see = !blocked(f, e);
       gx = e.x - f.x; gz = e.z - f.z;
@@ -134,7 +130,6 @@ const Sim = (() => {
         else if (ai.dodge > 0) { const q = side < 0 ? -1 : 1; gx = -o.vz / v * q; gz = o.vx / v * q; }
       }
     }
-    if (ai.cover <= 0 && f.en > 0.4 && s.f.some((e, j) => j !== i && !(e.dead > 0) && e.sw < 0.05 && dist(f, e) < 2.6) && rnd(s) < L.parry * 0.4) ai.cover = 0.5;
     inp.shield = ai.cover > 0;
     const l = Math.hypot(gx, gz);
     if (l > 0.15) {
@@ -162,7 +157,6 @@ const Sim = (() => {
 
   function lose(s, o) { o.st = 'gone'; o.t = TYPES[o.k].back; }
 
-  // k: tipo de objeto, o -1 si fue la espada
   function hurt(s, j, by, k, dmg, ux, uz, y) {
     const e = s.f[j];
     e.hp = Math.max(0, e.hp - dmg); e.stun = 0.12 + dmg / 250;
@@ -174,10 +168,7 @@ const Sim = (() => {
     s.ev.push({ e: 'ko', i: j, by, k, x: e.x, z: e.z });
   }
 
-  const guarding = f => f.sw < SWORD.guard && f.hold < 0 && !(f.dead > 0);
-  const facing = (f, p, arc) => { const d = dist(f, p) || 1; return ((p.x - f.x) * f.dx + (p.z - f.z) * f.dz) / d > Math.cos(arc); };
-
-  // Un objeto llega a un luchador: lo golpea, o la espada lo detiene
+  // Un objeto llega a un luchador: lo golpea, o el escudo lo detiene
   function meet(s, o, j) {
     const f = s.f[j], T = TYPES[o.k], v = Math.hypot(o.vx, o.vz) || 1, ux = o.vx / v, uz = o.vz / v;
     if (f.block && ux * f.dx + uz * f.dz < -Math.cos(SHIELD.arc)) {
@@ -187,35 +178,13 @@ const Sim = (() => {
       tire(s, j, T.dmg / 130);
       return;
     }
-    if (guarding(f) && T.dmg < 100 && ux * f.dx + uz * f.dz < 0.2) {
-      s.ev.push({ e: 'parry', i: j, k: o.k, x: f.x + f.dx, z: f.z + f.dz });
-      if (T.dmg < 50) { // vuelve hacia donde miras, y ahora es tuyo
-        Object.assign(o, { by: j, x: f.x + f.dx * 0.8, z: f.z + f.dz * 0.8, y: HAND, vx: f.dx * v * 0.8, vz: f.dz * v * 0.8, vy: VY });
-        return;
-      }
-      hurt(s, j, o.by, o.k, Math.round(T.dmg / 2), ux, uz, o.y); // lo pesado se frena a medias
-    } else hurt(s, j, o.by, o.k, T.dmg, ux, uz, o.y);
+    hurt(s, j, o.by, o.k, T.dmg, ux, uz, o.y);
     lose(s, o);
   }
 
   function tire(s, j, n) {
     const f = s.f[j]; f.en -= n;
     if (f.en <= 0) { f.en = 0; f.block = false; f.stun = Math.max(f.stun, SHIELD.broken); s.ev.push({ e: 'break', i: j, x: f.x, z: f.z }); }
-  }
-
-  function slash(s, i) {
-    const f = s.f[i];
-    s.f.forEach((e, j) => {
-      if (j === i || e.dead > 0 || e.safe > 0 || dist(f, e) > SWORD.reach || !facing(f, e, SWORD.arc) || blocked(f, e)) return;
-      const d = dist(f, e) || 1, ux = (e.x - f.x) / d, uz = (e.z - f.z) / d;
-      if (e.block && facing(e, f, SHIELD.arc)) {
-        f.kx = -ux * 4; f.kz = -uz * 4; e.kx = ux * 2; e.kz = uz * 2;
-        s.ev.push({ e: 'block', i: j, k: -1, x: e.x - ux * 0.6, z: e.z - uz * 0.6 }); tire(s, j, 0.14);
-      } else if (guarding(e) && facing(e, f, 1)) { // chocan las espadas
-        e.kx = ux * 5; e.kz = uz * 5; f.kx = -ux * 5; f.kz = -uz * 5;
-        s.ev.push({ e: 'parry', i: j, k: -1, x: (e.x + f.x) / 2, z: (e.z + f.z) / 2 });
-      } else hurt(s, j, i, -1, SWORD.dmg, ux, uz, 1.2);
-    });
   }
 
   function step(s, inputs, dt) {
@@ -230,17 +199,17 @@ const Sim = (() => {
         if (f.dead <= 0) {
           let p = freeSpot(s), b = -1; // reaparece lejos de los demás
           for (let n = 0; n < 6; n++) { const q = freeSpot(s), m = Math.min(...s.f.map((e, j) => j === i || e.dead > 0 ? 99 : dist(e, q))); if (m > b) { b = m; p = q; } }
-          Object.assign(f, p, { dead: 0, hp: 100, sw: 9, cut: true, block: false, en: 1, safe: 1.5, vx: 0, vz: 0, kx: 0, kz: 0, stun: 0 });
+          Object.assign(f, p, { dead: 0, hp: 100, block: false, en: 1, safe: 1.5, vx: 0, vz: 0, kx: 0, kz: 0, stun: 0 });
           s.ev.push({ e: 'back', i });
         }
         return;
       }
-      f.safe -= dt; f.stun -= dt; f.lift -= dt; f.sw += dt;
+      f.safe -= dt; f.stun -= dt; f.lift -= dt;
       const inp = f.bot ? think(s, i, dt) : inputs[i] || { x: 0, z: 0 };
       let x = inp.x || 0, z = inp.z || 0; const l = Math.hypot(x, z);
       if (l > 1) { x /= l; z /= l; }
       // El escudo mira solo hacia lo que te amenaza: un objeto en vuelo o el rival más cercano
-      f.block = !!inp.shield && f.stun <= 0 && f.sw >= SWORD.guard && f.en > (f.block ? 0 : 0.15);
+      f.block = !!inp.shield && f.stun <= 0 && f.en > (f.block ? 0 : 0.15);
       if (f.block) tire(s, i, SHIELD.drain * dt); else f.en = Math.min(1, f.en + SHIELD.regen * dt);
       if (f.block) {
         f.safe = 0; let b = 7, to = null;
@@ -251,21 +220,12 @@ const Sim = (() => {
       let sp = SPEED * (f.hold >= 0 ? TYPES[s.o[f.hold].k].slow : 1);
       if (f.stun > 0) sp *= 0.15;
       if (f.hold >= 0 && f.lift > 0) sp *= 0.4;
-      if (f.sw < SWORD.guard) sp *= 0.7;
       if (f.block) sp *= SHIELD.slow;
       const ease = 1 - Math.exp(-14 * dt), fade = Math.exp(-6 * dt);
       f.vx += (x * sp - f.vx) * ease; f.vz += (z * sp - f.vz) * ease;
       f.kx *= fade; f.kz *= fade;
       f.x += (f.vx + f.kx) * dt; f.z += (f.vz + f.kz) * dt;
-      if (l > 0.15 && f.sw > SWORD.guard && !f.block) { f.dx = x / Math.hypot(x, z); f.dz = z / Math.hypot(x, z); }
-
-      if (inp.sword && f.hold < 0 && !f.block && f.stun <= 0 && f.sw >= SWORD.cd) {
-        f.sw = 0; f.cut = false; f.safe = 0;
-        let b = SWORD.reach + 0.5; // gira solo hacia el rival que tengas al lado
-        s.f.forEach((e, j) => { const d = dist(f, e); if (j !== i && !(e.dead > 0) && d < b) { b = d; f.dx = (e.x - f.x) / (d || 1); f.dz = (e.z - f.z) / (d || 1); } });
-        s.ev.push({ e: 'slash', i });
-      }
-      if (!f.cut && f.sw >= SWORD.at) { f.cut = true; if (f.hold < 0 && f.stun <= 0) slash(s, i); }
+      if (l > 0.15 && !f.block) { f.dx = x / Math.hypot(x, z); f.dz = z / Math.hypot(x, z); }
 
       if (inp.act && f.stun <= 0 && !(f.block && f.hold < 0)) {
         if (f.hold < 0) {
@@ -298,7 +258,7 @@ const Sim = (() => {
         if (o.y <= 0) { o.y = 0; o.st = 'floor'; s.ev.push({ e: 'land', k: o.k, x: o.x, z: o.z }); }
       } else if (o.st === 'fly') {
         o.vy -= GRAV * dt; o.x += o.vx * dt; o.z += o.vz * dt; o.y += o.vy * dt;
-        const j = s.f.findIndex((e, n) => n !== o.by && !(e.dead > 0) && !(e.safe > 0) && dist(e, o) < FR + T.r * 0.8 + (guarding(e) ? 0.5 : 0));
+        const j = s.f.findIndex((e, n) => n !== o.by && !(e.dead > 0) && !(e.safe > 0) && dist(e, o) < FR + T.r * 0.8);
         if (j >= 0) { meet(s, o, j); continue; }
         if (PILLARS.some(p => dist(p, o) < p.r + T.r * 0.5)) { s.ev.push({ e: 'crash', k: o.k, x: o.x, z: o.z, y: o.y }); lose(s, o); continue; }
         const d = Math.hypot(o.x, o.z);
@@ -317,6 +277,6 @@ const Sim = (() => {
   }
 
   const ranking = s => s.f.map((f, i) => ({ i, name: f.name, ko: f.ko, deaths: f.deaths })).sort((a, b) => b.ko - a.ko || a.deaths - b.deaths);
-  return { R, TYPES, SWORD, SHIELD, LEVELS, PILLARS, MATCH, HAND, range, create, step, reach, aim, ranking };
+  return { R, TYPES, SHIELD, LEVELS, PILLARS, MATCH, HAND, range, create, step, reach, aim, ranking };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

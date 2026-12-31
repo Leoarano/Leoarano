@@ -64,7 +64,7 @@ const Models = (() => {
       // Sombra acumulada junto al muro
       const s = g.createRadialGradient(0, 0, w * .4, 0, 0, w * .5); s.addColorStop(0, '#4a240a00'); s.addColorStop(1, '#4a240aa8'); g.fillStyle = s; g.fillRect(-w / 2, -w / 2, w, w);
     });
-    const N = 512, normal = relief(layers(N, [10, 1.2], [40, .7], [170, .5]), N, 1.7); normal.repeat.set(5, 5);
+    const N = 512, normal = relief(layers(N, [10, 1.2], [40, .7], [170, .5]), N, 1.7); normal.repeat.set(8, 8);
     return new Std({ map: tex(color), normalMap: normal, normalScale: new V2(.75, .75), roughness: 1 });
   }
 
@@ -108,25 +108,32 @@ const Models = (() => {
     const g = new THREE.ExtrudeGeometry(s, { depth: .1, bevelEnabled: true, bevelSize: .025, bevelThickness: .03, bevelSegments: 2 }); g.translate(0, 0, -.05);
     const o = mesh(g, mat(color, .9)); o.rotation.y = -Math.PI / 2; return o;
   }
+  // Une las partes del cuerpo que comparten esqueleto: menos trabajo para el celular
+  const welded = {};
+  function weld(root) {
+    const list = []; root.traverse(o => { if (o.isSkinnedMesh && !/_Cape/.test(o.name)) list.push(o); }); if (list.length < 2) return;
+    const a = list[0], id = a.geometry.uuid, same = list.every(o => o.skeleton.bones.length === a.skeleton.bones.length && o.skeleton.bones.every((b, i) => b === a.skeleton.bones[i]) && o.material === a.material);
+    if (!same) return;
+    const g = welded[id] ||= THREE.mergeGeometries(list.map(o => { const q = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) q.setAttribute(k, o.geometry.attributes[k]); q.setIndex(o.geometry.index); return q; }));
+    if (!g) return; a.geometry = g; list.slice(1).forEach(o => o.parent.remove(o));
+  }
   const UPPER = /^(spine|chest|head|upperarm|lowerarm|wrist|hand)/, part = (c, up) => { const a = c.clone(); a.tracks = a.tracks.filter(t => UPPER.test(t.name) === up); return a; };
   function fighter(file, color) {
-    const root = THREE.cloneSkinned(lib[file].scene), g = group(root), u = g.userData, bone = {}; root.scale.setScalar(1.16);
+    const root = THREE.cloneSkinned(lib[file].scene), g = group(root), u = g.userData, bone = {}; root.scale.setScalar(.92);
     root.traverse(o => { if (o.isBone || /^(hand|upper|lower|head|chest)/.test(o.name)) bone[o.name.replace('.', '')] = o; });
-    let sword = root.getObjectByName('1H_Sword');
-    if (!sword) { sword = lib.knight.scene.getObjectByName('1H_Sword').clone(); bone.handslotr.add(sword); }
-    sword.scale.multiplyScalar(1.15);
     root.traverse(o => { if (/_Shield$/.test(o.name)) o.visible = false; });
     const kind = file === 'knight' || file === 'mage' ? 'Rectangle_Shield' : 'Round_Shield'; let shield = root.getObjectByName(kind);
     if (!shield) { shield = lib.knight.scene.getObjectByName(kind).clone(); bone.handslotl.add(shield); }
     shield.visible = true;
+    root.traverse(o => { if (/_Cape$/.test(o.name) && o.isMesh) o.material = mat(color, .9, 0, { side: THREE.DoubleSide }); });
+    weld(root);
     if (file === 'rogue' || file === 'mage') bone.head.add(galea(color));
     if (file === 'knight') { const p = plume(color); p.position.set(0, .56, -.02); bone.head.add(p); }
     const mx = u.mx = new THREE.AnimationMixer(root), clip = n => lib.knight.animations.find(a => a.name === n), A = u.A = {};
     const act = (k, c, once) => { const a = A[k] = mx.clipAction(c); if (once) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } else { a.play(); a.setEffectiveWeight(0); } return a; };
-    act('idleUp', part(clip('Idle'), true)); act('idleLo', part(clip('Idle'), false)); act('runUp', part(clip('Running_A'), true)); act('runLo', part(clip('Running_A'), false));
-    ['1H_Melee_Attack_Slice_Horizontal', '1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Chop'].forEach((n, i) => act('cut' + i, part(clip(n), true), true));
+    act('idleUp', part(clip('Unarmed_Idle'), true)); act('idleLo', part(clip('Unarmed_Idle'), false)); act('runUp', part(clip('Running_A'), true)); act('runLo', part(clip('Running_A'), false));
     act('guardUp', part(clip('Blocking'), true)); act('toss', part(clip('Throw'), true), true); act('ouch', part(clip('Hit_A'), true), true); act('die', clip('Death_A'), true); act('cheer', clip('Cheer'));
-    u.run = 0; u.top = 0; u.hot = null; u.n = 0; u.carry = 0; u.guard = 0; u.dead = false;
+    u.run = 0; u.top = 0; u.hot = null; u.carry = 0; u.guard = 0; u.dead = false;
     u.once = (k, speed, from = 0) => { u.hot?.stop(); const a = u.hot = A[k]; a.reset(); a.time = from; a.timeScale = speed; a.setEffectiveWeight(1); a.play(); u.top = 1; };
 
     // La Fuerza: extiende el brazo hacia el objeto que flota
@@ -141,7 +148,7 @@ const Models = (() => {
       if (down) W('die', 1);
       W('cheer', joy); W('idleLo', (1 - u.run) * rest); W('runLo', u.run * rest); const arms = rest * (1 - u.top) * (1 - u.guard); W('idleUp', (1 - u.run) * arms); W('runUp', u.run * arms); W('guardUp', rest * (1 - u.top) * u.guard); u.hot?.setEffectiveWeight(u.top * rest);
       A.runLo.timeScale = A.runUp.timeScale = .75 + speed * .11; mx.update(dt);
-      if (u.carry * (1 - u.guard) > .02 && !down && !u.top) { const k = u.carry * (1 - u.guard); point(bone.upperarml, .55, .1, 1, k); point(bone.lowerarml, .35, .5, 1, k); }
+      if (u.carry * (1 - u.guard) > .02 && !down && !u.top) { const k = u.carry * (1 - u.guard); point(bone.upperarmr, -.35, .75, 1, k); point(bone.lowerarmr, -.05, 1.1, 1, k); }
     };
     return g;
   }
@@ -160,19 +167,19 @@ const Models = (() => {
     const floor = mesh(new THREE.CircleGeometry(R, 72), sand(), 0, 0, 0, false); floor.rotation.x = -Math.PI / 2; scene.add(floor);
 
     // Muro: solo se ve por dentro, así el lado cercano no tapa la pelea
-    const wall = mesh(new THREE.CylinderGeometry(R, R, 2.3, 96, 1, true), tiled(old, 16, 1, { side: THREE.BackSide }), 0, 1.15, 0, false); scene.add(wall);
+    const wall = mesh(new THREE.CylinderGeometry(R, R, 2.3, 96, 1, true), tiled(old, 25, 1, { side: THREE.BackSide }), 0, 1.15, 0, false); scene.add(wall);
     const trim = (y, h, d) => { const o = lathe([[R, y], [R - d, y + h * .25], [R - d, y + h * .75], [R, y + h]], new Std({ color: 0xefdcb8, roughness: .6, side: THREE.BackSide }), 96); o.castShadow = false; scene.add(o); };
     trim(0, .3, .1); trim(2.05, .32, .16);
 
     // Gradas con pasillos
     const pts = [[R, 2.36], [R + 1, 2.36]]; for (let i = 0; i < 7; i++) pts.push([R + 1 + i * 1.1, 2.9 + i * .8], [R + 2.1 + i * 1.1, 2.9 + i * .8]);
     const flat = pts.slice(1).flatMap((p, i) => [pts[i], p]); // aristas vivas
-    const seats = lathe(flat, tiled(stone, 26, 8, { side: THREE.DoubleSide }), 96); seats.castShadow = false; scene.add(seats);
+    const seats = lathe(flat, tiled(stone, 38, 8, { side: THREE.DoubleSide }), 96); seats.castShadow = false; scene.add(seats);
     const step = []; for (let k = 0; k < 8; k++) for (let i = 0; i < 14; i++) { const a = (k + .5) * Math.PI / 4, r = R + 1.1 + i * .55, b = new THREE.BoxGeometry(1.1, .4, .6); b.rotateY(-a - Math.PI / 2); b.translate(Math.cos(a) * r, 2.75 + i * .4, Math.sin(a) * r); step.push(b); }
     scene.add(mesh(THREE.mergeGeometries(step), mat(0xd9bd90, .9), 0, 0, 0, false));
 
     // Dos pisos de arcos
-    const top = R + 9.3, n = 32, w = 2 * Math.PI * top / n, shape = h => { const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(w / 2, h); s.lineTo(-w / 2, h); const o = new THREE.Path(), q = w * .3; o.moveTo(-q, .5); o.lineTo(q, .5); o.lineTo(q, h * .52); o.absarc(0, h * .52, q, 0, Math.PI, false); o.lineTo(-q, .5); s.holes.push(o); return new THREE.ExtrudeGeometry(s, { depth: .8, bevelEnabled: false, curveSegments: 8 }); };
+    const top = R + 9.3, n = 44, w = 2 * Math.PI * top / n, shape = h => { const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(w / 2, h); s.lineTo(-w / 2, h); const o = new THREE.Path(), q = w * .3; o.moveTo(-q, .5); o.lineTo(q, .5); o.lineTo(q, h * .52); o.absarc(0, h * .52, q, 0, Math.PI, false); o.lineTo(-q, .5); s.holes.push(o); return new THREE.ExtrudeGeometry(s, { depth: .8, bevelEnabled: false, curveSegments: 8 }); };
     const parts = [], posts = [], cap = [];
     for (let k = 0; k < n; k++) for (const [y, h] of [[8.2, 4.4], [12.9, 3.6]]) {
       const a = k / n * Math.PI * 2, g = shape(h); g.rotateY(-a - Math.PI / 2); g.translate(Math.cos(a) * top, y, Math.sin(a) * top); parts.push(g);
@@ -183,7 +190,7 @@ const Models = (() => {
     for (const y of [12.6, 16.5]) { const c = lathe([[top + 1, y], [top - .7, y], [top - 1, y + .2], [top - 1, y + .4], [top + 1, y + .4]], mat(0xf0dcb6, .7, 0, { side: THREE.DoubleSide }), 96); c.castShadow = false; scene.add(c); }
 
     // Toldos
-    for (let k = 0; k < 16; k++) { const a = (k + .5) / 16 * Math.PI * 2, g = new THREE.PlaneGeometry(3.4, 5.4, 6, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = p.getY(i) / 5.4 + .5; p.setX(i, p.getX(i) * (1 - (1 - v) * .35)); p.setZ(i, -Math.sin(v * Math.PI) * .7 + Math.cos(p.getX(i) * 1.6) * .12); } g.computeVertexNormals(); g.rotateX(1.33); const o = mesh(g, k % 2 ? M.red : mat(0xf2dfb9, .9, 0, { side: THREE.DoubleSide }), 0, 0, 0, false); put(o, a, top - 2.9, 16); }
+    for (let k = 0; k < 24; k++) { const a = (k + .5) / 24 * Math.PI * 2, g = new THREE.PlaneGeometry(3.4, 5.4, 6, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = p.getY(i) / 5.4 + .5; p.setX(i, p.getX(i) * (1 - (1 - v) * .35)); p.setZ(i, -Math.sin(v * Math.PI) * .7 + Math.cos(p.getX(i) * 1.6) * .12); } g.computeVertexNormals(); g.rotateX(1.33); const o = mesh(g, k % 2 ? M.red : mat(0xf2dfb9, .9, 0, { side: THREE.DoubleSide }), 0, 0, 0, false); put(o, a, top - 2.9, 16); }
 
     // Estandartes, puertas y antorchas del muro
     const cloth = tex(canvas(256, 512, g => {
@@ -195,8 +202,8 @@ const Models = (() => {
     }));
     const flag = new THREE.PlaneGeometry(1.15, 2, 10, 6), fp = flag.attributes.position; for (let i = 0; i < fp.count; i++) fp.setZ(i, Math.sin(fp.getX(i) * 9) * .05 * (1 - fp.getY(i))); flag.computeVertexNormals();
     const flagM = new Std({ map: cloth, roughness: .85, side: THREE.DoubleSide });
-    for (let i = 0; i < 16; i++) {
-      const a = i * Math.PI / 8;
+    for (let i = 0; i < 24; i++) {
+      const a = i * Math.PI / 12;
       if (i % 4 === 0) {
         const d = group(), hole = new THREE.Shape(); hole.moveTo(-1.05, 0); hole.lineTo(1.05, 0); hole.lineTo(1.05, 1); hole.absarc(0, 1, 1.05, 0, Math.PI, false); d.add(mesh(new THREE.ShapeGeometry(hole, 16), M.dark, 0, 0, .02, false));
         for (let k = 0; k < 13; k++) { const t = Math.PI * k / 12, b = box(.3, .38, .34, M.marble, Math.cos(t) * 1.2, 1 + Math.sin(t) * 1.2, .06); b.rotation.z = t - Math.PI / 2; d.add(b); }
@@ -213,7 +220,7 @@ const Models = (() => {
     const roof = mesh(new THREE.CylinderGeometry(3.1, 3.1, 3.1, 3, 1), M.red, 0, 6.75, 0); roof.geometry.rotateX(Math.PI / 2); roof.geometry.rotateZ(Math.PI); roof.scale.set(1.05, .42, 1); roof.position.y = 6.62; p.add(roof);
     p.add(box(1.3, 2.1, .25, M.red, 0, 3.8, -.6, .08), box(1.3, .5, 1, M.gold, 0, 3, -.1, .06)); const front = mesh(new THREE.PlaneGeometry(2.6, 1.7), flagM, 0, 1.5, 1.43); p.add(front);
     const cesar = THREE.cloneSkinned(lib.mage.scene); cesar.position.set(0, 3.2, .15); cesar.scale.setScalar(1.15); p.add(cesar); p.traverse(o => { o.castShadow = false; }); put(p, -Math.PI / 2, R + 2.1, 2);
-    const ruler = new THREE.AnimationMixer(cesar), rest = ruler.clipAction(lib.knight.animations.find(a => a.name === 'Idle')), clap = ruler.clipAction(lib.knight.animations.find(a => a.name === 'Cheer')); rest.play(); clap.play();
+    const ruler = new THREE.AnimationMixer(cesar), rest = ruler.clipAction(lib.knight.animations.find(a => a.name === 'Unarmed_Idle')), clap = ruler.clipAction(lib.knight.animations.find(a => a.name === 'Cheer')); rest.play(); clap.play();
 
     // Columnas de la arena
     function pillar(r, h, x, y, z) {
@@ -221,22 +228,23 @@ const Models = (() => {
       const g = new THREE.ExtrudeGeometry(s, { depth: h * .84, bevelEnabled: false }); g.rotateX(-Math.PI / 2);
       return group(mesh(g, M.marble, x, y + h * .07, z), mesh(new THREE.LatheGeometry([[0, 0], [r * 1.4, 0], [r * 1.4, h * .03], [r * 1.18, h * .045], [r * 1.25, h * .07], [0, h * .07]].map(q => new V2(...q)), 24), M.marble, x, y, z), mesh(new THREE.LatheGeometry([[0, 0], [r, 0], [r * 1.12, h * .02], [r * 1.02, h * .03], [r * 1.45, h * .08], [r * 1.5, h * .1], [0, h * .1]].map(q => new V2(...q)), 24), M.marble, x, y + h * .9, z));
     }
+    const posts2 = [];
     for (const q of Sim.PILLARS) {
       const c = group(pillar(.66, 3, 0, .2, 0), box(1.75, .24, 1.75, tiled(stone, .6, .1), 0, .12, 0, .03), box(1.7, .2, 1.7, M.marble, 0, 3.28, 0, .03), lathe([[0, 0], [.2, 0], [.14, .12], [.5, .36], [.56, .46], [.46, .44], [0, .3]], M.bronze, 20)); c.children[3].position.y = 3.38;
-      const band = mesh(new THREE.TorusGeometry(.67, .05, 8, 28), M.gold, 0, 2.45, 0); band.rotation.x = Math.PI / 2; c.add(band); c.position.set(q.x, 0, q.z); scene.add(c); fire.add(q.x, 3.78, q.z, 1.15);
+      const band = mesh(new THREE.TorusGeometry(.67, .05, 8, 28), M.gold, 0, 2.45, 0); band.rotation.x = Math.PI / 2; c.add(band); c.position.set(q.x, 0, q.z); scene.add(c); fire.add(q.x, 3.2, q.z, 1); c.scale.setScalar(.85); const own = new Map(); c.traverse(o => { if (o.isMesh) { if (!own.has(o.material)) own.set(o.material, o.material.clone()); o.material = own.get(o.material); } }); posts2.push({ q, m: [...own.values()], v: 1 });
     }
 
     // Piedras sueltas
-    const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.1, 0), mat(0xb08a5e, 1, 0, { flatShading: true }), 110), m = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new V3();
-    for (let i = 0; i < 110; i++) { const a = rand() * 7, r = R * Math.sqrt(.2 + rand() * .75), s = .3 + rand() * rand() * 1.5; rocks.setMatrixAt(i, m.compose(new V3(Math.cos(a) * r, .02, Math.sin(a) * r), Q.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, 0)), S.set(s, s * .6, s))); } rocks.receiveShadow = true; scene.add(rocks);
+    const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.1, 0), mat(0xb08a5e, 1, 0, { flatShading: true }), 220), m = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new V3();
+    for (let i = 0; i < 220; i++) { const a = rand() * 7, r = R * Math.sqrt(.2 + rand() * .75), s = .3 + rand() * rand() * 1.5; rocks.setMatrixAt(i, m.compose(new V3(Math.cos(a) * r, .02, Math.sin(a) * r), Q.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, 0)), S.set(s, s * .6, s))); } rocks.receiveShadow = true; scene.add(rocks);
 
     // Público: túnicas de colores y piel, con los brazos en alto
     const tunic = new THREE.LatheGeometry([[.27, 0], [.25, .3], [.2, .55], [.1, .66], [0, .68]].map(q => new V2(...q)), 9);
     const ball = new THREE.IcosahedronGeometry(.17, 1); ball.translate(0, .82, 0); const hair = new THREE.SphereGeometry(.185, 8, 4, 0, 7, 0, 1.5); hair.rotateX(-.35); hair.translate(0, .85, -.01);
     const arm = q => { const g = new THREE.CylinderGeometry(.045, .055, .48, 5); g.translate(0, .24, 0); g.rotateZ(-q * .45); g.translate(q * .2, .52, 0); return g.toNonIndexed(); };
-    const N = 520, who = [], soft = () => mat(0xffffff, 1), sets = [[tunic, [0xf4e8d0, 0xb3262e, 0xe2a63a, 0x3f7f8c, 0xf4e8d0, 0xc9713a, 0x7d4a86, 0xdfcfae]], [THREE.mergeGeometries([ball, arm(1), arm(-1)]), [0xe3ab7e, 0xc48a5e, 0x8d5a3a, 0xd59b6e]], [hair, [0x2a1a12, 0x4c2f1c, 0x6e4a2a, 0x8a8178]]].map(([g, c]) => [new THREE.InstancedMesh(g, soft(), N), c]);
+    const N = 640, who = [], soft = () => mat(0xffffff, 1), sets = [[tunic, [0xf4e8d0, 0xb3262e, 0xe2a63a, 0x3f7f8c, 0xf4e8d0, 0xc9713a, 0x7d4a86, 0xdfcfae]], [THREE.mergeGeometries([ball, arm(1), arm(-1)]), [0xe3ab7e, 0xc48a5e, 0x8d5a3a, 0xd59b6e]], [hair, [0x2a1a12, 0x4c2f1c, 0x6e4a2a, 0x8a8178]]].map(([g, c]) => [new THREE.InstancedMesh(g, soft(), N), c]);
     const C = new THREE.Color(); for (let i = 0; i < N; i++) {
-      let row, a; do { row = rand() * 7 | 0; a = rand() * Math.PI * 2; } while ((row < 4 && Math.abs(Math.atan2(Math.cos(a), -Math.sin(a))) < .27) || Math.abs(((a + Math.PI * 8) % (Math.PI / 4)) - Math.PI / 8) < .055);
+      let row, a; do { row = rand() * 7 | 0; a = rand() * Math.PI * 2; } while ((row < 4 && Math.abs(Math.atan2(Math.cos(a), -Math.sin(a))) < .19) || Math.abs(((a + Math.PI * 8) % (Math.PI / 4)) - Math.PI / 8) < .036);
       const r = R + 1.62 + row * 1.1; who.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, y: 2.9 + row * .8, a: -a - Math.PI / 2, p: rand() * 7, s: .92 + rand() * .25 }); for (const [o, c] of sets) o.setColorAt(i, C.setHex(c[rand() * c.length | 0]).multiplyScalar(.8 + rand() * .3));
     }
     for (const [o] of sets) { o.frustumCulled = false; o.receiveShadow = false; scene.add(o); }
@@ -247,7 +255,9 @@ const Models = (() => {
       for (const [o] of sets) o.instanceMatrix.needsUpdate = true;
     }
     tick(0, 0, 0); tick(0, 0, 0);
-    return { tick, thin: () => { for (const [o] of sets) o.count = N >> 1; } }; // menos público si el aparato va justo
+    // La columna que te tapa se vuelve transparente
+    const clear = (p, dt) => { for (const c of posts2) { const dz = c.q.z - p.z, hide = Math.abs(c.q.x - p.x) < 1.3 && dz > 0 && dz < 4; c.v += ((hide ? .3 : 1) - c.v) * Math.min(1, dt * 10); const see = c.v < .98; for (const k of c.m) { if (k.transparent !== see) { k.transparent = see; k.needsUpdate = true; } k.opacity = see ? c.v : 1; } } };
+    return { tick, clear, thin: () => { for (const [o] of sets) o.count = N >> 1; } }; // menos público si el aparato va justo
   }
 
   // Cielo cálido, que además ilumina metales y mármol
