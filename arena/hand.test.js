@@ -1,5 +1,5 @@
 // node arena/hand.test.js
-const assert = require('assert'), { makeGrip, makeStick } = require('./hand.js');
+const assert = require('assert'), { makeGrip, makeStick, apart } = require('./hand.js');
 const run = (list, g = makeGrip()) => list.map(o => g(o) ? 'P' : 'a').join('');
 assert.equal(run([1.8, 1.8, 0.85, 0.85, 1.15]), 'aaPPa', 'abrir a medias suelta');
 assert.equal(run([1.8, 0.85, 1.15, 0.85, 1.15, 0.85, 1.7, 0.9]), 'aPaPaPaP', 'ráfaga, un cambio por lectura');
@@ -29,4 +29,9 @@ for (const [ox, oy] of [[0.35, 0.3], [-0.4, 0.25], [0, 0.5]]) for (const every o
   }
   assert.equal(walks, 0, 'ráfaga de pie, sin caminar ' + [ox, oy, every]);
 }
+// Escudo: la misma mano contada dos veces no vale; dos manos separadas sí
+const palm = (x, y, k = 1) => { const q = Array.from({ length: 21 }, () => ({ x, y })); q[0] = { x, y: y + 0.15 * k }; q[5] = { x: x - 0.05 * k, y }; q[9] = { x, y }; q[17] = { x: x + 0.05 * k, y }; return q; }, Z = 0.15 + 0.1 * 4 / 3;
+for (const d of [0, 0.22, 0.41, 0.5]) assert(!apart(palm(0.3, 0.5), palm(0.3 + d * Z * 0.75, 0.5), 4 / 3), 'mano repetida ' + d);
+for (const d of [0.9, 1.3, 2.3]) assert(apart(palm(0.2, 0.5), palm(0.2 + d * Z * 0.75, 0.5, 0.85), 4 / 3), 'dos manos ' + d);
+assert(!apart(palm(0.2, 0.5), palm(0.8, 0.5, 0.35), 4 / 3), 'algo chico del fondo');
 console.log('mano ok');

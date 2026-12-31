@@ -32,14 +32,21 @@ function makeStick() {
   };
 }
 
+// ¿Son dos manos de verdad? A veces el detector cuenta la misma mano dos veces, casi encimada. No importa si están abiertas o cerradas
+function apart(a, b, asp) {
+  const D = (p, q) => Math.hypot((p.x - q.x) * asp, p.y - q.y), size = q => D(q[0], q[9]) + D(q[5], q[17]);
+  const mid = q => ({ x: (q[0].x + q[5].x + q[9].x + q[17].x) / 4, y: (q[0].y + q[5].y + q[9].y + q[17].y) / 4 }), m = size(a), n = size(b);
+  return D(mid(a), mid(b)) > .7 * Math.max(m, n) && Math.min(m, n) > .5 * Math.max(m, n);
+}
+
 const Hand = (() => {
   const s = { on: false, seen: false, fist: false, two: false, x: 0, z: 0, px: .5, py: .5 };
   const REACH = .19; // recorrido de la mano para ir a tope, en palmas: unos 3 cm
-  let det, video, stream, busy = false, lastT = -1, gone = 0, grip, side = 1, stick = null, size = 0, still = 0, solo = 0, miss = 0;
+  let det, video, stream, busy = false, lastT = -1, gone = 0, grip, side = 1, stick = null, size = 0, still = 0, solo = 0, duos = 0, miss = 0;
   const DIR = 'lib/mano/', SIZE = 17590000; // bytes que se bajan, para mostrar el avance
 
   // Se ejecuta en el hilo aparte. Recibe todo ya descargado, no usa la red
-  function work() {
+  function work(apart) {
     let lm, duo, n = 0, pair = 0, make;
     onmessage = async ({ data: m }) => {
       try {
@@ -51,11 +58,11 @@ const Hand = (() => {
           postMessage({ ready: 1 });
         } else if (m.duo) { duo ||= await make.any(2); postMessage({ ready: 1 }); }
         else {
-          // Buscar una segunda mano cuesta más: con una sola a la vista, se busca cada 4 imágenes
-          const both = m.two && duo && (pair > 0 || n++ % 4 === 0), go = d => d.detectForVideo(m.img, m.t); let r = go(both ? duo : lm);
-          if (both && !r.landmarks.length) r = go(lm); m.img.close(); // si el de dos manos la perdió, mira el otro
-          if (both) pair = r.landmarks.length > 1 ? 3 : pair - 1;
-          postMessage({ t: m.t, p: r.landmarks, w: r.worldLandmarks, both });
+          // Buscar una segunda mano cuesta más: con una sola a la vista, se busca cada 3 imágenes
+          const both = m.two && duo && (pair > 0 || n++ % 3 === 0), go = d => d.detectForVideo(m.img, m.t); let r = go(both ? duo : lm);
+          if (both && !r.landmarks.length) r = go(lm); const asp = m.img.width / m.img.height; m.img.close(); // si el de dos manos la perdió, mira el otro
+          const two = r.landmarks.length > 1 && apart(r.landmarks[0], r.landmarks[1], asp); if (both) pair = two ? 3 : pair - 1;
+          postMessage({ t: m.t, p: r.landmarks, w: r.worldLandmarks, both, two });
         }
       } catch (e) { m.img?.close?.(); postMessage({ err: String(e), t: m.t }); }
     };
@@ -73,7 +80,7 @@ const Hand = (() => {
     };
     const js = 'text/javascript', url = b => URL.createObjectURL(b);
     const [lib, loader, wasm, model] = await Promise.all([get('vision.js', js), get('vision_wasm_internal.js', js), get('vision_wasm_internal.wasm', 'application/wasm'), get('hand_landmarker.task', '')]);
-    const w = new Worker(url(new Blob([`(${work})()`], { type: js }))), buf = new Uint8Array(await model.arrayBuffer());
+    const w = new Worker(url(new Blob([`(${work})(${apart})`], { type: js }))), buf = new Uint8Array(await model.arrayBuffer());
     await ask(w, { init: 1, lib: url(lib), loader: url(loader), wasm: url(wasm), model: buf }); det = w;
   }
 
@@ -92,11 +99,12 @@ const Hand = (() => {
   const openness = w => [[8, 5], [12, 9], [16, 13], [20, 17]].reduce((n, [tip, mcp]) => n + D(w[tip], w[0]) / D(w[mcp], w[0]), 0) / 4;
 
   const mid = q => { const c = k => (q[0][k] + q[5][k] + q[9][k] + q[17][k]) / 4; return { x: 1 - c('x'), y: c('y') }; }; // centro de la palma, en espejo
-  function got1({ p: all, w: worlds, t, both }) {
-    if (!all.length) { if (++miss > 2 && t - gone > 300) { s.seen = s.two = false; s.x = s.z = 0; stick = null; } return; }
+  function got1({ p: all, w: worlds, t, both, two }) {
+    if (!all.length) { if (++miss > 2 && t - gone > 300) { s.seen = s.two = false; duos = 0; s.x = s.z = 0; stick = null; } return; }
     // La que pelea es la que ya seguíamos; al empezar, la de tu lado
     let k = 0; if (all.length > 1) { const [a, b] = all.map(mid); k = s.seen ? (Math.hypot(a.x - s.tx, a.y - s.ty) <= Math.hypot(b.x - s.tx, b.y - s.ty) ? 0 : 1) : ((a.x - b.x) * side > 0 ? 0 : 1); }
-    if (all.length > 1) { s.two = true; solo = 0; } else if (both && ++solo >= 2) s.two = false;
+    // El escudo pide verlas dos veces seguidas, para que una lectura equivocada no lo abra
+    if (two) { solo = 0; if (++duos >= 2) s.two = true; } else { duos = 0; if (both && ++solo >= 2) s.two = false; }
     const p = all[k], o = s.open = openness(worlds[k]), c = mid(p), was = s.fist; gone = t; miss = 0;
     if (!s.seen) { grip = makeGrip(o < 1.2); stick = null; } s.fist = grip(o); s.tx = c.x; s.ty = c.y;
 
@@ -121,4 +129,4 @@ const Hand = (() => {
   }
   return { start, stop, poll, state: s };
 })();
-if (typeof module !== 'undefined') module.exports = { makeGrip, makeStick };
+if (typeof module !== 'undefined') module.exports = { makeGrip, makeStick, apart };
