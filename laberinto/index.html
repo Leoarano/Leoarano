@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>El jardín que cambia</title>
+<meta name="claude:search" content="Juego de laberinto dinámico en español. Un erizo cruza seis jardines cuyos setos se abren y cierran según una regla oculta; la persona explora, lee su cuaderno de pasos y descubre la regla. Enseña paridad, giros, desigualdades, divisores, primos y potencias de dos. Vista desde arriba, en verdes de jardín con una manzana roja.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@700;800&family=Nunito:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#bcd975,#10241a);--ink:light-dark(#14301f,#eef5dc);--paper:light-dark(#fffef8,#1b3626);--line:light-dark(#d5dfc0,#365443);--soft:light-dark(#4c6350,#b3c8b0);
+--hedge:light-dark(#1f6f3e,#2c7a48);--hedge2:light-dark(#3f9a52,#45a063);--floor:light-dark(#f4e9cc,#c9bd98);--red:light-dark(#c9261f,#ff7a68);--btn:light-dark(#174f2e,#d7efa0);--btnink:light-dark(#fff,#14301f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1160px;margin:auto;padding:20px 16px 48px}
+h1,h2{font-family:Grandstander,Nunito,sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:24px}p{margin:8px 0}
+header{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;justify-content:space-between;margin-bottom:16px}
+nav{display:flex;gap:6px}
+button{font:inherit;font-weight:800;color:inherit;min-height:44px;padding:8px 16px;border-radius:12px;border:2px solid var(--ink);background:none;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+nav button{width:44px;padding:0;position:relative}
+nav button[aria-current=true],.main{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+nav .ok::after{content:"";position:absolute;right:-4px;top:-4px;width:14px;height:14px;border-radius:50%;background:var(--red);border:2px solid var(--bg)}
+.game{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:680px){.game{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}}
+#board{display:block;width:100%;max-width:min(100%,calc(100vh - 150px));min-width:min(100%,320px);margin:auto;touch-action:manipulation}
+.h{fill:var(--hedge);transition:opacity .25s}.h2{fill:var(--hedge2);transition:opacity .25s}.gone{opacity:0}
+.go{cursor:pointer}.go rect{fill:#fff;opacity:.6}.go path{fill:none;stroke:#174f2e;stroke-width:9;stroke-linecap:round;stroke-linejoin:round}
+.num{font:800 30px Grandstander,sans-serif;fill:#5e4e2a;text-anchor:middle}
+#hero{transition:transform .22s}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;justify-content:center}
+aside{background:var(--paper);border-radius:20px;padding:20px}
+#say{min-height:3em}
+#log{max-height:246px;overflow:auto;border-top:2px solid var(--line);margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;color:var(--soft);font-size:14px;position:sticky;top:0;background:var(--paper)}
+th,td{padding:5px 6px;border-bottom:1px solid var(--line)}
+td:first-child{font-weight:800;font-size:18px;width:52px}
+td i{font-style:normal;font-weight:800;display:inline-block;width:27px;font-size:18px;text-align:center;border-radius:6px}
+td i.o{background:var(--hedge);color:#fff}td i.x{opacity:.35}
+tr.bad td{background:light-dark(#ffdcd6,#642c26)}
+#ask button{display:block;width:100%;text-align:left;margin-top:8px;font-weight:700;border-color:var(--line)}
+#ask button.no{border-color:var(--red)}
+.strip{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}
+.strip b{width:32px;height:32px;display:grid;place-items:center;border-radius:8px;background:var(--line)}.strip b.v{background:var(--hedge);color:#fff}
+.strip span{flex-basis:100%;font-size:14px;color:var(--soft)}
+.big{font:800 26px/1.3 Grandstander,sans-serif;margin:10px 0}
+</style></head><body><main>
+<header><h1>El jardín que cambia</h1><nav id="nav" aria-label="Jardines"></nav></header>
+<div class="game">
+<div><svg id="board" viewBox="-14 -14 528 528" role="group" aria-label="Laberinto"></svg>
+<div class="tools"><button id="undo">Deshacer</button><button id="reset">Empezar de nuevo</button><button id="hint">Pista</button></div></div>
+<aside><h2 id="name"></h2><p id="say" aria-live="polite"></p>
+<div id="ask"></div>
+<div id="log" tabindex="0" aria-label="Cuaderno de pasos"></div>
+<button id="know" class="main">Ya sé la regla</button></aside>
+</div></main>
+<script>
+// Direcciones: 0 arriba, 1 derecha, 2 abajo, 3 izquierda
+const DX=[0,1,0,-1],DY=[-1,0,1,0],AR=['↑','→','↓','←'],N=5;
+const vert=d=>d%2===0, prime=n=>{if(n<2)return false;for(let i=2;i*i<=n;i++)if(n%i===0)return false;return true};
+const pow2=n=>(n&(n-1))===0;
+const strip=(txt,f)=>`<div class="strip">${txt?`<span>${txt}</span>`:''}${Array.from({length:16},(_,i)=>`<b class="${f(i+1)?'v':''}">${i+1}</b>`).join('')}</div>`;
+// Una regla recibe la dirección d y el estado s. s.n es el número del paso que vas a dar.
+const L=[
+{start:[0,4],goal:[4,0],hint:'Mira el número de cada paso. ¿Qué tienen en común los pasos en que se abre arriba o abajo?',
+ ok:1,rules:[
+ ['Nunca puedes repetir la dirección del paso anterior.',(d,s)=>d!==s.last],
+ ['En los pasos impares te mueves a los lados; en los pares, arriba o abajo.',(d,s)=>vert(d)===(s.n%2===0)],
+ ['Arriba y abajo solo se abren cada tres pasos.',(d,s)=>vert(d)===(s.n%3===0)]],
+ title:'Pares e impares',why:'Un número es par si al dividirlo entre 2 no sobra nada. Los pares e impares se turnan siempre, así que puedes saber qué pasará en el paso 100 sin dar 100 pasos: 100 es par, toca arriba o abajo.',
+ demo:strip('En verde, los pasos de arriba o abajo',n=>n%2===0)},
+{start:[3,4],goal:[1,2],face:0,hint:'Fíjate hacia dónde mira el erizo. Compara las salidas abiertas con su derecha y su izquierda.',
+ ok:2,rules:[
+ ['No puedes volver a una sala que ya pisaste.',(d,s)=>!s.path.some(p=>p[0]===s.x+DX[d]&&p[1]===s.y+DY[d])],
+ ['Nunca puedes repetir la dirección del paso anterior.',(d,s)=>d!==s.last],
+ ['Solo puedes seguir recto o girar a tu derecha.',(d,s)=>d===s.last||d===(s.last+1)%4]],
+ title:'Ángulos y giros',why:'Cada giro a la derecha son 90°. Tres giros suman 270°, y quedas mirando igual que con un solo giro a la izquierda. Con cuatro completas 360° y vuelves al principio.',
+ demo:'<p class="big">90° + 90° + 90° = 270°<br>270° a la derecha = 90° a la izquierda</p>'},
+{start:[0,4],goal:[4,0],hint:'Cuenta cuántos pasos llevas a los lados y cuántos arriba o abajo. Compara los dos totales.',
+ ok:0,rules:[
+ ['La diferencia entre pasos a los lados y pasos arriba o abajo nunca puede pasar de 2.',(d,s)=>Math.abs(s.h+(vert(d)?0:1)-s.v-(vert(d)?1:0))<=2],
+ ['No puedes dar tres pasos seguidos a los lados, ni tres seguidos arriba o abajo.',(d,s)=>{const m=s.moves.slice(-2);return m.length<2||m.some(q=>vert(q)!==vert(d))}],
+ ['Dos pasos a los lados, dos pasos arriba o abajo, y se repite.',(d,s)=>vert(d)===((s.n-1)%4>=2)]],
+ title:'Desigualdades',why:'Una desigualdad no dice cuánto vale algo, sino hasta dónde puede llegar. Aquí funciona como una balanza: puedes inclinarla un poco, pero al llegar a 2 tienes que compensar.',
+ demo:'<p class="big">| lados − verticales | ≤ 2</p><p>Las barras | | significan «tamaño de la diferencia», sin importar cuál es mayor.</p>'},
+{start:[0,4],goal:[4,0],nums:[[1,3,2,1,4],[1,1,1,4,3],[4,1,2,3,2],[1,1,3,2,1],[1,1,4,1,2]],
+ hint:'Compara el número del paso con el número de la sala vecina. Prueba a dividir uno entre el otro.',
+ ok:2,rules:[
+ ['Puedes entrar si el número de la sala no es mayor que el del paso.',(d,s)=>s.to(d)<=s.n],
+ ['En pasos pares entras en salas pares; en pasos impares, en salas impares.',(d,s)=>s.to(d)%2===s.n%2],
+ ['Puedes entrar si el número del paso se divide exacto entre el de la sala.',(d,s)=>s.n%s.to(d)===0]],
+ title:'Divisores y múltiplos',why:'Una sala con un 3 se abre en los pasos 3, 6, 9, 12… sus múltiplos. Las salas con 1 se abren siempre, porque 1 divide a todos. En el paso 12 se abren todas: 1, 2, 3 y 4 son divisores de 12.',
+ demo:strip('Pasos que abren una sala con 2',n=>n%2===0)+strip('Pasos que abren una sala con 3',n=>n%3===0)+strip('Pasos que abren una sala con 4',n=>n%4===0)},
+{start:[0,4],goal:[4,0],hint:'Anota los pasos en que se abre arriba o abajo. ¿Entre qué números puedes dividir cada uno?',
+ ok:0,rules:[
+ ['Arriba y abajo se abren en los pasos 2, 3, 5, 7, 11… que solo se dividen entre 1 y ellos mismos.',(d,s)=>vert(d)===prime(s.n)],
+ ['Arriba y abajo se abren en los pasos 2, 3, 5, 8, 13… donde cada número suma los dos anteriores.',(d,s)=>vert(d)===[2,3,5,8,13,21,34,55,89].includes(s.n)],
+ ['Arriba y abajo se abren en los pasos impares.',(d,s)=>vert(d)===(s.n%2===1)]],
+ title:'Números primos',why:'Un primo tiene exactamente dos divisores: el 1 y él mismo. El 9 no lo es, porque también se divide entre 3. No aparecen a intervalos regulares, y por eso este jardín era más difícil de predecir.',
+ demo:strip('En verde, los primos',prime)},
+{start:[0,4],goal:[4,0],hint:'Mira cuánto tienes que esperar entre una apertura hacia arriba y la siguiente. ¿Cómo crece esa espera?',
+ ok:1,rules:[
+ ['Arriba y abajo se abren en los pasos 1, 2, 4, 7, 11… sumando 1, luego 2, luego 3.',(d,s)=>vert(d)===[1,2,4,7,11,16,22,29,37,46,56].includes(s.n)],
+ ['Arriba y abajo se abren en los pasos 1, 2, 4, 8, 16… cada uno es el doble del anterior.',(d,s)=>vert(d)===pow2(s.n)],
+ ['Arriba y abajo se abren en el paso 1 y en todos los pares.',(d,s)=>vert(d)===(s.n===1||s.n%2===0)]],
+ title:'Potencias de 2',why:'Duplicar parece lento al principio y luego se dispara. Es crecimiento exponencial: tras 10 duplicaciones ya vas por 1.024, y tras 20 pasas del millón. Si perdiste el paso 8, tocaba esperar al 16.',
+ demo:strip('En verde, cada número es el doble del anterior',pow2)}
+];
+const $=id=>document.getElementById(id);
+let lv=0,moves=[],solved={},asking=false,tried={},msg='',bad=-1;
+try{const s=JSON.parse(localStorage.getItem('jardin')||'{}');solved=s.solved||{};lv=L[s.lv]?s.lv:0}catch(e){}
+const save=()=>{try{localStorage.setItem('jardin',JSON.stringify({solved,lv}))}catch(e){}};
+function state(l,ms){
+  const s={x:l.start[0],y:l.start[1],n:ms.length+1,last:l.face??-1,h:0,v:0,moves:ms,path:[l.start]};
+  for(const d of ms){s.x+=DX[d];s.y+=DY[d];s.last=d;vert(d)?s.v++:s.h++;s.path.push([s.x,s.y])}
+  s.to=d=>l.nums?.[s.y+DY[d]]?.[s.x+DX[d]]??0;return s}
+const inside=(s,d)=>{const x=s.x+DX[d],y=s.y+DY[d];return x>=0&&y>=0&&x<N&&y<N};
+const open=(l,s,d,r=l.ok)=>inside(s,d)&&l.rules[r][1](d,s);
+const doors=(l,s,r)=>[0,1,2,3].filter(d=>open(l,s,d,r));
+const won=(l,s)=>s.x===l.goal[0]&&s.y===l.goal[1];
+// Busca en el cuaderno un paso que contradiga la regla elegida
+function counter(l,ms,r){for(let i=0;i<ms.length;i++){const s=state(l,ms.slice(0,i)),a=doors(l,s),b=doors(l,s,r);if(a.join()!==b.join())return{i,a,b}}return null}
+const ball=(x,y,r)=>`<circle class="h" cx="${x}" cy="${y}" r="${r}"/><circle class="h2" cx="${x-4}" cy="${y-4}" r="${r*.62}"/>`;
+function hedge(x,y,side,gone,edge){ // side: seto vertical
+  const g=gone?' gone':'',w=side?24:84,h=side?84:24;
+  let o=`<g class="${g}" style="transition:opacity .25s"><rect class="h" x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="11"/>`;
+  for(let k=-1;k<2;k++)o+=`<circle class="h2" cx="${x+(side?-3:k*26)}" cy="${y+(side?k*26:-3)}" r="8"/>`;
+  return o+'</g>'}
+const spikes=Array.from({length:22},(_,i)=>{const a=i/22*Math.PI*2,b=a+.143;return`${(Math.cos(a)*25).toFixed(1)},${(Math.sin(a)*29+5).toFixed(1)} ${(Math.cos(b)*19).toFixed(1)},${(Math.sin(b)*23+5).toFixed(1)}`}).join(' ');
+let turn=0;
+function draw(){
+  const l=L[lv],s=state(l,moves),end=won(l,s),act=end?[]:doors(l,s);
+  $('nav').innerHTML=L.map((q,i)=>`<button data-l="${i}" class="${solved[i]?'ok':''}" aria-current="${i===lv}" aria-label="Jardín ${i+1}${solved[i]?', resuelto':''}">${i+1}</button>`).join('');
+  let o='<rect class="h" x="-14" y="-14" width="528" height="528" rx="30"/><rect x="0" y="0" width="500" height="500" rx="16" style="fill:var(--floor)"/>';
+  if(l.nums)l.nums.forEach((r,y)=>r.forEach((v,x)=>{o+=`<text class="num" x="${x*100+28}" y="${y*100+42}">${v}</text>`}));
+  o+=`<polyline points="${s.path.map(p=>p[0]*100+50+','+(p[1]*100+50)).join(' ')}" fill="none" stroke="#b08a4a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 15"/>`;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const at=d=>act.includes(d);
+    if(x<N-1)o+=hedge(x*100+100,y*100+50,true,(s.x===x&&s.y===y&&at(1))||(s.x===x+1&&s.y===y&&at(3)));
+    if(y<N-1)o+=hedge(x*100+50,y*100+100,false,(s.x===x&&s.y===y&&at(2))||(s.x===x&&s.y===y+1&&at(0)))}
+  for(let y=0;y<=N;y++)for(let x=0;x<=N;x++)o+=ball(x*100,y*100,17);
+  const gx=l.goal[0]*100+50,gy=l.goal[1]*100+54;
+  if(!end)o+=`<g transform="translate(${gx} ${gy})"><ellipse cy="25" rx="24" ry="6" fill="#0002"/><path d="M0-14C-12-24-30-15-27 5-25 22-10 30 0 24 10 30 25 22 27 5 30-15 12-24 0-14Z" fill="#d8322a"/><path d="M0-14C12-24 30-15 27 5 25 22 10 30 0 24 14 14 16-4 9-17Z" fill="#a81f1d"/><ellipse cx="-14" cy="-3" rx="5" ry="8" fill="#ff8d78"/><path d="M0-13Q0-24 5-29" stroke="#5b3a1c" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M4-22Q14-34 25-27 17-15 4-22Z" fill="#3f9a52"/></g>`;
+  o+=act.map(d=>{const x=(s.x+DX[d])*100+50,y=(s.y+DY[d])*100+50,g=x===gx&&s.y+DY[d]===l.goal[1];
+    return`<g class="go" data-d="${d}" role="button" aria-label="Ir hacia ${['arriba','la derecha','abajo','la izquierda'][d]}"><rect x="${x-37}" y="${y-37}" width="74" height="74" rx="14" ${g?'style="opacity:0"':''}/>${g?'':`<path transform="translate(${x} ${y}) rotate(${d*90})" d="M-13 5L0-9 13 5"/>`}${l.nums&&!g?`<text class="num" x="${x-22}" y="${y-8}">${s.to(d)}</text>`:''}</g>`}).join('');
+  const want=s.last<0?1:s.last;turn+=((want*90-turn)%360+540)%360-180;
+  const prev=$('hero')?.style.transform,now=`translate(${s.x*100+50}px,${s.y*100+50}px) rotate(${turn}deg)`;
+  o+=`<g id="hero" style="transform:${prev||now}"><ellipse cx="3" cy="9" rx="25" ry="28" fill="#0002"/><path d="M-14-12Q-10-36 0-38 10-36 14-12Z" fill="#e8bd86"/><circle cx="-14" cy="-17" r="6" fill="#c98f58"/><circle cx="14" cy="-17" r="6" fill="#c98f58"/><polygon points="${spikes}" fill="#5a3820"/><ellipse cy="7" rx="15" ry="18" fill="#7d5231"/><path d="M-7-2l3 8M4 0l3 8M-5 13l2 7M6 14l1 6" stroke="#c39662" stroke-width="3" stroke-linecap="round"/><circle cx="-6" cy="-25" r="3" fill="#1b130c"/><circle cx="6" cy="-25" r="3" fill="#1b130c"/><circle cy="-38" r="4.5" fill="#1b130c"/></g>`;
+  $('board').innerHTML=o;
+  if(prev){$('hero').getBoundingClientRect();$('hero').style.transform=now}
+  $('name').textContent=solved[lv]&&asking?L[lv].title:'Jardín '+(lv+1);
+  const say=msg||(end?'¡Llegaste a la manzana! Ahora mira tu cuaderno: ¿qué regla abría los setos?':!moves.length?'Lleva al erizo hasta la manzana. Los setos cambian con cada paso, según una regla secreta. Toca una sala abierta o usa las flechas del teclado.':!act.length?'Aquí todo está cerrado. Pulsa Deshacer y prueba otro camino.':`Vas a dar el paso ${s.n}. ¿Qué se abrió y qué se cerró?`);
+  if($('say').textContent!==say)$('say').textContent=say;
+  let q='';
+  if(asking){
+    if(solved[lv])q=`<p><strong>La regla:</strong> ${l.rules[l.ok][0]}</p><p>${l.why}</p>${l.demo}`+(lv<L.length-1?'<button data-next="1" class="main" style="text-align:center">Siguiente jardín</button>':'');
+    else q=l.rules.map((r,i)=>`<button data-r="${i}" class="${tried[i]?'no':''}">${r[0]}</button>`).join('')}
+  $('ask').innerHTML=q;
+  const row=(i,p,m)=>`<tr class="${i===bad?'bad':''}"><td>${i+1}</td><td>${[0,1,2,3].map(d=>inside(p,d)?`<i class="${open(l,p,d)?'o':'x'}">${AR[d]}</i>`:'<i></i>').join('')}</td>${l.nums?`<td>${[0,1,2,3].filter(d=>open(l,p,d)).map(d=>AR[d]+p.to(d)).join(' ')}</td>`:''}<td>${m==null?'?':AR[m]}</td></tr>`;
+  let rows=moves.map((m,i)=>row(i,state(l,moves.slice(0,i)),m));if(!end)rows.push(row(moves.length,s,null));
+  $('log').innerHTML=`<table><thead><tr><th>Paso</th><th>Se abría (verde)</th>${l.nums?'<th>Salas</th>':''}<th>Fuiste</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  if(bad>=0){const t=$('log').querySelector('.bad');$('log').scrollTop=t.offsetTop-60}else $('log').scrollTop=1e6;
+  $('undo').disabled=$('reset').disabled=!moves.length;
+  $('know').hidden=asking;$('know').disabled=moves.length<3&&!solved[lv];
+  $('know').textContent=solved[lv]?'Ver la regla':moves.length<3?'Da 3 pasos para adivinar':'Ya sé la regla';
+}
+function go(d){const l=L[lv],s=state(l,moves);if(won(l,s))return;
+  bad=-1;msg='';
+  if(!open(l,s,d)){msg=inside(s,d)?`Hacia ${['arriba','la derecha','abajo','la izquierda'][d]} está cerrado en el paso ${s.n}. También es una pista.`:'Ahí termina el jardín.';return draw()}
+  moves=[...moves,d];asking=won(l,state(l,moves));draw()}
+function load(i){lv=i;moves=[];asking=false;tried={};msg='';bad=-1;turn=0;$('hero')?.remove();save();draw()}
+function guess(r){const l=L[lv];bad=-1;
+  if(r===l.ok){solved[lv]=1;save();msg=L.every((_,i)=>solved[i])?'¡Exacto! Has descubierto las seis reglas del jardín.':'¡Exacto! Esa es la regla.'}
+  else{tried[r]=1;const c=counter(l,moves,r),f=a=>a.length?a.map(d=>AR[d]).join(' '):'nada';
+    if(c){bad=c.i;msg=`No puede ser: en el paso ${c.i+1} esa regla abriría ${f(c.b)}, pero se abrió ${f(c.a)}. Un solo contraejemplo basta para descartarla.`}
+    else msg='Encaja con todo tu cuaderno, pero no es la regla. Que algo encaje no lo demuestra: da más pasos y busca uno que la contradiga.'}
+  draw()}
+$('board').onclick=e=>{const g=e.target.closest('[data-d]');if(g)go(+g.dataset.d)};
+$('nav').onclick=e=>{const b=e.target.closest('[data-l]');if(b)load(+b.dataset.l)};
+$('ask').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.next){load(lv+1);scrollTo(0,0)}else guess(+b.dataset.r)};
+$('undo').onclick=()=>{moves=moves.slice(0,-1);asking=false;msg='';bad=-1;draw()};
+$('reset').onclick=()=>load(lv);
+$('hint').onclick=()=>{msg=L[lv].hint;bad=-1;draw()};
+$('know').onclick=()=>{asking=true;msg=solved[lv]?'Ya resolviste este jardín.':'¿Cuál de estas reglas explica todo tu cuaderno?';draw()};
+addEventListener('keydown',e=>{const d=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].indexOf(e.key);if(d<0||e.target===$('log'))return;e.preventDefault();go(d)});
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({lv,moves,asking}));
+function start(d){if(d&&L[d.lv]&&Array.isArray(d.moves)){lv=d.lv;moves=d.moves;asking=!!d.asking}draw()}
+hot?.ready?hot.ready(start):start(hot?.data);
+</script></body></html>
