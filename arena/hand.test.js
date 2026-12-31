@@ -19,4 +19,14 @@ for (const R of [0.09, 0.073, 0.06, 0.047, 0.036]) {
   for (let i = 0; i < 300; i++) st(Math.sin(i) * 1.3, Math.cos(i * 0.7), i % 7 < 4); // ráfaga de agarrar y lanzar
   for (let i = 0; i < 300; i++) { o = st(0, 0); assert(!o.x && !o.z, 'tras la ráfaga, el centro sigue en su lugar'); }
 }
+// Ráfaga con la palma corriéndose al cerrar: de pie no camina, y caminando no cambia de rumbo
+for (const [ox, oy] of [[0.35, 0.3], [-0.4, 0.25], [0, 0.5]]) for (const every of [4, 6, 10]) for (const [x, y] of [[0, 0], [1.3, 0], [0, -1.3]]) {
+  const R = 0.036, st = makeStick(); st(0, 0, R, true); let fist = false, since = 99, walks = 0;
+  for (let i = 0; i < 900; i++) {
+    if (i > 10 && i % every === 0) { fist = !fist; since = 0; } else since++;
+    const k = fist ? 1 : 0, o = st((x + ox * k) * R + rnd() * 0.02, (y + oy * k) * R + rnd() * 0.02, R, false, since < 4, fist, since < 22);
+    if (i > 40) { if (!x && !y) { if (o.x || o.z) walks++; } else assert((o.x * x + o.z * y) / 1.3 > 0.8, 'ráfaga caminando'); }
+  }
+  assert.equal(walks, 0, 'ráfaga de pie, sin caminar ' + [ox, oy, every]);
+}
 console.log('mano ok');

@@ -16,18 +16,25 @@ function makeGrip(fist = false) {
 // Joystick en el aire: en el centro, quieto; hacia un lado, camina hacia ahí mientras la mano siga ahí.
 // El centro no se corre nunca durante la pelea. `reach` es cuánto hay que mover la mano para ir a tope
 function makeStick() {
-  let bx, by, out = { x: 0, z: 0 };
-  return (x, y, reach, center, freeze) => {
+  let bx, by, out = { x: 0, z: 0 }, was = false, from = null, last = null, ox = 0, oy = 0;
+  return (x, y, reach, center, freeze, fist = false, busy = false) => {
+    // Cerrar el puño corre un poco el centro de la palma. Se aprende cuánto y se descuenta, así agarrar y lanzar no camina
+    if (fist !== was) { from = from ? null : last; was = fist; }
+    if (from && !freeze) {
+      const q = fist ? 1 : -1, sx = (x - from.x) * q / reach, sy = (y - from.y) * q / reach, c = .4 * Math.min(1, .8 / (Math.hypot(sx, sy) || 1));
+      ox = ox * .6 + sx * c; oy = oy * .6 + sy * c; from = null;
+    }
+    last = { x, y }; if (fist) { x -= ox * reach; y -= oy * reach; }
     if (center || bx === undefined) { bx = x; by = y; return out = { x: 0, z: 0 }; }
     if (freeze) return out; // apretar o abrir deforma la palma un instante: se conserva el rumbo
-    const dx = x - bx, dy = y - by, l = Math.hypot(dx, dy) || 1e-6, m = Math.min(1, l / reach), f = m < .3 ? 0 : (m - .3) / .7 / l;
+    const dx = x - bx, dy = y - by, l = Math.hypot(dx, dy) || 1e-6, m = Math.min(1, l / reach), f = m < (busy ? .5 : .3) ? 0 : (m - .3) / .7 / l;
     return out = { x: dx * f, z: dy * f };
   };
 }
 
 const Hand = (() => {
   const s = { on: false, seen: false, fist: false, two: false, x: 0, z: 0, px: .5, py: .5 };
-  const REACH = .25; // recorrido de la mano para ir a tope, en palmas: unos 4 cm
+  const REACH = .19; // recorrido de la mano para ir a tope, en palmas: unos 3 cm
   let det, video, stream, busy = false, lastT = -1, gone = 0, grip, side = 1, stick = null, size = 0, still = 0, solo = 0, miss = 0;
   const DIR = 'lib/mano/', SIZE = 17590000; // bytes que se bajan, para mostrar el avance
 
@@ -97,7 +104,8 @@ const Hand = (() => {
     const asp = video.videoWidth / video.videoHeight || 1.33, x = c.x * asp, y = c.y, palm = Math.hypot((p[0].x - p[9].x) * asp, p[0].y - p[9].y) + Math.hypot((p[5].x - p[17].x) * asp, p[5].y - p[17].y);
     size = stick ? size + (palm - size) * .06 : palm; stick ||= makeStick();
     if (s.seen && s.fist !== was) still = t + 130;
-    s.seen = true; const d = stick(x, y, Math.max(.12, size) * REACH, s.center, t < still); s.x = d.x; s.z = d.z;
+    s.seen = true; const d = stick(x, y, Math.max(.12, size) * REACH, s.center, t < still, s.fist, t < still + 600); // mientras agarras y lanzas, el centro es más firme
+    s.x = d.x; s.z = d.z;
   }
 
   // Cada cuadro del juego: manda la imagen nueva si el hilo está libre y suaviza el punto
