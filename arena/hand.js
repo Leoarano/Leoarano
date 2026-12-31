@@ -26,8 +26,8 @@ function makeStick() {
 }
 
 const Hand = (() => {
-  const s = { on: false, seen: false, fist: false, two: false, x: 0, z: 0, px: .5, py: .5, sens: 3 };
-  const REACH = [0, .48, .39, .32, .25, .19]; // recorrido de la mano, en palmas, para cada sensibilidad
+  const s = { on: false, seen: false, fist: false, two: false, x: 0, z: 0, px: .5, py: .5 };
+  const REACH = .25; // recorrido de la mano para ir a tope, en palmas: unos 4 cm
   let det, video, stream, busy = false, lastT = -1, gone = 0, grip, side = 1, stick = null, size = 0, still = 0, solo = 0, miss = 0;
   const DIR = 'lib/mano/', SIZE = 17590000; // bytes que se bajan, para mostrar el avance
 
@@ -97,7 +97,7 @@ const Hand = (() => {
     const asp = video.videoWidth / video.videoHeight || 1.33, x = c.x * asp, y = c.y, palm = Math.hypot((p[0].x - p[9].x) * asp, p[0].y - p[9].y) + Math.hypot((p[5].x - p[17].x) * asp, p[5].y - p[17].y);
     size = stick ? size + (palm - size) * .06 : palm; stick ||= makeStick();
     if (s.seen && s.fist !== was) still = t + 130;
-    s.seen = true; const d = stick(x, y, Math.max(.12, size) * REACH[s.sens], s.center, t < still); s.x = d.x; s.z = d.z;
+    s.seen = true; const d = stick(x, y, Math.max(.12, size) * REACH, s.center, t < still); s.x = d.x; s.z = d.z;
   }
 
   // Cada cuadro del juego: manda la imagen nueva si el hilo está libre y suaviza el punto

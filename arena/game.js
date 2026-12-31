@@ -11,10 +11,7 @@ if (!Sim.LEVELS[pref.lvl]) pref.lvl = 'facil';
 $('lvl').innerHTML = Object.entries(Sim.LEVELS).map(([k, v]) => `<input type="radio" name="lvl" id="l-${k}" value="${k}"><label for="l-${k}">${v.name}</label>`).join('');
 $('l-' + pref.lvl).checked = true; $(pref.side === 'zurdo' ? 'zurdo' : 'diestro').checked = true;
 const setSide = () => $('game').classList.toggle('zurdo', pref.side === 'zurdo'); setSide();
-$('start').addEventListener('change', e => { if (e.target.id === 'sens') return; pref[e.target.name] = e.target.value; setSide(); try { localStorage.setItem('coliseo', JSON.stringify(pref)); } catch {} });
-// Sensibilidad: el mismo control sirve en el inicio y en la pausa. Empieza en Media
-const setSens = v => { v = Math.min(5, Math.max(1, Math.round(v) || 3)); pref.mano = Hand.state.sens = v; $('sens').value = v; $('sensv').textContent = ['Muy baja', 'Baja', 'Media', 'Alta', 'Muy alta'][v - 1]; }; setSens(pref.mano);
-$('sens').addEventListener('input', e => { setSens(e.target.value); try { localStorage.setItem('coliseo', JSON.stringify(pref)); } catch {} });
+$('start').addEventListener('change', e => { pref[e.target.name] = e.target.value; setSide(); try { localStorage.setItem('coliseo', JSON.stringify(pref)); } catch {} });
 $('types').innerHTML = T.map(t => `<li>${t.name}<b>${t.dmg}</b></li>`).join('');
 
 // ---------- Escena ----------
@@ -304,8 +301,6 @@ function frame(ms) {
   }
   if (playing) $('knob').style.transform = `translate(${h.x * 26}px,${h.z * 26}px)`;
   $('shield').classList.toggle('on', h.two); rest(dt); rematch(dt);
-  { const home = paused ? $('hud') : $('sensbox'); if ($('sensl').parentNode !== home) home.append($('sensl')); }
-  h.center = paused || count > 0;
   if (!paused) { if (playing && count > 0) { if (!wait) count -= dt; wasFist = h.fist; }
   else if (!sim.over) {
     const n = Math.ceil(dt * 60 - .01), inp = walk(), mano = hand(dt);
