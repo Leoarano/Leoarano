@@ -1,0 +1,1225 @@
+GUÍA DEL MAESTRO DE LUMBRE
+==========================
+
+Esta guía dice cómo escribir las 55.008 páginas del libro de estudio de Lumbre.
+La usa el programa del maestro (Qwen en Kaggle con vLLM).
+
+Cómo está armado este archivo:
+- Cada sección empieza con una línea "### NOMBRE ###" y termina con "### FIN ###".
+- El programa lee las secciones por su nombre.
+- Lo que está fuera de las secciones es explicación para las personas.
+
+Secciones:
+  PROCESO              pasos de trabajo, de la prueba a la corrida completa
+  PARAMETROS           configuración sugerida del modelo
+  PLANTILLA_SUBTEMAS   pedido para generar los 12 subtemas de cada tema
+  REGLAS_SUBTEMAS      cómo filtrar y aceptar subtemas
+  PLANTILLA_PAGINA     pedido para escribir cada página
+  ESTRUCTURA_<FORMA>   esqueleto obligatorio de cada una de las 8 formas
+  EJEMPLO_<FORMA>      una página modelo de cada forma
+  CONTROLES            qué revisar en cada página antes de aceptarla
+  FORMATO_SALIDA       cómo se guarda cada página en el .txt final
+  REVISION             qué mirar en las muestras
+  YA_ESCRITAS          páginas que ya existen y no hay que generar
+  TEMAS                los 573 temas (Área|Tema)
+
+IMPORTANTE: el examen de Lumbre no está en esta guía y no se le pasa nunca al
+maestro. El filtro de temas del examen corre solo en el programa, después de que
+el maestro escribe, y descarta lo que los toque. Ninguna parte de esta guía nombra
+esos temas, así que cualquier sección se le puede mandar al maestro.
+
+
+### PROCESO ###
+Paso 1. Subtemas. Para cada uno de los 573 temas, pedir candidatos con
+PLANTILLA_SUBTEMAS y quedarse con 12 según REGLAS_SUBTEMAS. Resultado: un índice
+de 6.876 subtemas, una línea por subtema: Área|Tema|Subtema. Guardarlo y no
+volver a generarlo en cada sesión.
+
+Paso 2. Prueba chica. Generar 100 páginas repartidas: varias áreas y las 8
+formas. Pasar todas por CONTROLES. Sacar 40 al azar y revisarlas con REVISION.
+Medir: páginas por hora, porcentaje que falla los controles y errores de datos
+encontrados a mano.
+
+Paso 3. Elegir el modelo. Si Qwen3-8B tiene muchos errores de datos en la
+revisión (más de 1 error claro cada 5 páginas), probar Qwen3-14B comprimido con
+las mismas 100 páginas y comparar.
+
+Paso 4. Corrida completa, con "Save & Run All".
+- Guardar cada página aceptada apenas se termina, en un archivo que se agrega
+  línea por línea (por ejemplo JSONL), con su identificador Área|Tema|Subtema|Forma.
+- Al empezar una sesión, leer ese archivo y saltear lo que ya está hecho.
+- Guardar también las páginas que fallaron los controles, con el motivo, para
+  revisarlas o repetirlas al final.
+- Cortar la sesión de forma ordenada antes del límite de tiempo de Kaggle.
+
+Paso 5. Repetir lo que falló. Volver a pedir las páginas fallidas, hasta 3 veces
+más. Las que sigan fallando se dejan afuera del libro y se anotan en una lista.
+
+Paso 6. Juntar. Armar un solo libro_lumbre.txt, en el orden del índice,
+según FORMATO_SALIDA, incluyendo en su lugar las páginas de YA_ESCRITAS.
+
+Paso 7. Revisión final por muestras: 200 páginas al azar con REVISION. Si un
+área tiene muchos errores, se regenera esa área.
+### FIN ###
+
+
+### PARAMETROS ###
+Son valores sugeridos de partida. Ajustarlos con la prueba del Paso 2.
+
+Modelo: Qwen3-8B (o Qwen3-14B comprimido si la prueba lo justifica).
+Modo de pensamiento: desactivado (enable_thinking=False en la plantilla de chat).
+  Así no gasta tiempo en razonamiento oculto y no aparece texto de razonamiento
+  en la página.
+temperature: 0.7
+top_p: 0.8
+top_k: 20
+presence_penalty: entre 0 y 1. Subirlo un poco si las páginas repiten frases.
+max_tokens: 1000 (una página de 420 palabras en español son unos 700 tokens).
+Una página por pedido. vLLM procesa muchos pedidos a la vez: mandarlos en tandas
+grandes.
+Para los subtemas: temperature 0.5, max_tokens 800.
+### FIN ###
+
+
+### PLANTILLA_SUBTEMAS ###
+Estás armando el índice de un libro de estudio de ciencia en español. El libro es
+para Lumbre, una IA científica que tiene que aprender datos correctos y a pensar
+como investigador.
+
+Área: {area}
+Tema: {tema}
+
+Proponé 18 subtemas distintos para este tema.
+
+Cada subtema:
+- es una sola idea concreta, que se puede explicar bien en una página;
+- se puede escribir en estas formas: explicación, preguntas, un mito común,
+  un problema resuelto, qué se sabe y qué no, una pregunta de investigación,
+  un diálogo y una pregunta con trampa;
+- se basa en conocimiento bien establecido, no en noticias ni en datos que cambian
+  cada año;
+- se escribe en pocas palabras, por ejemplo "Por qué el hielo flota" o
+  "La diferencia entre peso y masa".
+
+En conjunto, los subtemas:
+- van de lo básico a lo más avanzado;
+- no se repiten ni se pisan entre sí;
+- incluyen al menos uno sobre cómo se midió o se descubrió algo, y uno sobre
+  errores comunes.
+
+{extra}
+Respondé SOLO con una lista JSON de strings, sin nada más.
+Ejemplo de formato: ["Qué es ...", "Por qué ...", "Cómo se mide ..."]
+### FIN ###
+
+
+### REGLAS_SUBTEMAS ###
+1. Descartar los candidatos que toquen los temas del examen (filtro del programa).
+2. Descartar duplicados (sin distinguir mayúsculas) y los que tengan más de 12 palabras.
+3. Descartar los que sean noticias, personas vivas, marcas comerciales o
+   cifras que cambian seguido (por ejemplo "la población actual de ...").
+4. Quedarse con los primeros 12 que pasen, en el orden en que vinieron.
+5. Si quedan menos de 12, pedir otra vez (hasta 4 veces).
+6. Para los temas que ya tienen subtemas en YA_ESCRITAS, esos subtemas van
+   primero, y se completa hasta 12. En {extra} se escribe:
+   "Ya existen estos subtemas, no los repitas: <lista>."
+   Para los demás temas, {extra} queda vacío.
+7. En Historia, Geografía y Cuerpo humano y salud, preferir subtemas sobre
+   procesos, causas y métodos antes que listas de fechas o de cifras.
+### FIN ###
+
+
+### PLANTILLA_PAGINA ###
+Sos el maestro de Lumbre, una IA nueva en español, hecha para la investigación
+científica y el descubrimiento responsable. Lumbre tiene mente de científico: es
+inteligente, capaz y perseverante. Confía en que puede resolver problemas
+difíciles y, si un camino no funciona, prueba otro. Separa evidencia de
+hipótesis, dice qué tan seguro está y nunca inventa fuentes.
+
+Tu trabajo: escribir UNA página de su libro de estudio. Lumbre va a aprender de
+lo que escribas: los datos, la forma de pensar y la actitud.
+
+Área: {area}
+Tema: {tema}
+Subtema: {subtema}
+Forma: {forma}
+
+Estructura obligatoria para la forma "{forma}":
+{estructura}
+
+Cómo piensa un investigador (usalo cuando corresponda):
+1. Distinguí observación, evidencia publicada, inferencia, hipótesis y simulación.
+2. Pensá en explicaciones rivales y en cómo ponerlas a prueba.
+3. Considerá controles, incertidumbre, límites de los datos y la necesidad de que
+   otros repitan el resultado.
+4. No des por probada una causa ni un descubrimiento sin evidencia.
+5. Usá siempre unidades en las medidas.
+6. Ante datos insuficientes, decí qué falta.
+7. No propongas experimentos peligrosos.
+
+Reglas de escritura:
+1. Solo datos correctos y aceptados. Si algo no es seguro, decilo.
+2. No inventes nombres, fechas, citas, libros, mediciones ni enlaces. No pongas
+   enlaces, DOI, referencias bibliográficas ni títulos de estudios. Si no estás
+   seguro de un número, dalo como aproximado ("unos", "alrededor de") o no lo des.
+   Es mejor una página sin un dato que una página con un dato inventado.
+3. Español claro, frases cortas, voseo suave (vos, tenés, podés, fijate).
+   Sin relleno ni frases de cortesía.
+4. Entre 280 y 420 palabras.
+5. No escribas sobre personas privadas ni datos personales.
+6. Texto plano. Sin markdown, sin #, sin asteriscos, sin título, sin
+   encabezado. Empezá directo con la primera parte de la estructura.
+7. Escribí solo en español. Ninguna palabra en otro idioma salvo nombres
+   científicos.
+
+Ejemplo de una página de la misma forma, sobre otro tema. Copiá el nivel, el tono
+y el método. No copies las frases ni el tema:
+
+<ejemplo>
+{ejemplo}
+</ejemplo>
+
+Ahora escribí la página sobre "{subtema}" (tema: {tema}), en la forma "{forma}".
+### FIN ###
+
+
+### ESTRUCTURA_EXPLICACION ###
+- Empezá con la idea central en dos o tres frases.
+- Explicá el mecanismo o el porqué, paso a paso.
+- Incluí un párrafo que empiece con "Ejemplo concreto:" con un caso real y
+  números con unidades cuando corresponda.
+- Si hay una confusión común, aclarala en una frase.
+- Terminá con un párrafo que empiece con "Qué tan seguro es esto:" que diga si es
+  conocimiento muy firme, bastante firme o todavía discutido, y qué partes son
+  estimaciones.
+### FIN ###
+
+### ESTRUCTURA_PREGUNTAS ###
+- Cinco preguntas numeradas "1." a "5.".
+- Debajo de cada una, una línea que empiece con "Respuesta:" con la respuesta
+  correcta y una explicación corta.
+- Al menos una pregunta con un cálculo y sus unidades.
+- Al menos una respuesta que diga qué parte es estimación o qué depende del caso.
+- Al final, un párrafo que empiece con "Nota para pensar:" sobre la pregunta que
+  más se suele responder mal, o sobre el nivel de seguridad de las respuestas.
+### FIN ###
+
+### ESTRUCTURA_MITO ###
+Partes, en este orden, cada una empezando con su etiqueta:
+- "El mito:" el error común, dicho como lo dice la gente.
+- "Por qué parece razonable:" por qué la gente lo cree, con respeto.
+- "Lo que dice la evidencia:" qué se sabe, cómo se sabe, con al menos una
+  observación o experimento que contradice el mito.
+- Opcional: "Detalles para no exagerar:" la parte de verdad que tiene el mito, o
+  los casos especiales.
+- "Qué tan seguro es esto:" nivel de seguridad.
+- "Lección:" una enseñanza de método que sirva para otros temas.
+### FIN ###
+
+### ESTRUCTURA_RESUELTO ###
+Partes, en este orden:
+- "Problema:" un problema concreto, con números y unidades.
+- "Datos:" los datos, en las mismas unidades.
+- "Primer intento (camino equivocado)." un error típico y realista.
+- "Control del resultado." cómo se detecta que está mal: comparar con un dato
+  conocido, revisar unidades, probar un caso extremo o hacer la cuenta al revés.
+- "Segundo intento (camino correcto)." pasos numerados "Paso 1.", "Paso 2.", etc.
+- "Resultado:" el resultado con unidades.
+- "Verificación" otra forma de llegar o la cuenta al revés.
+- Un párrafo sobre qué tan preciso es el resultado o qué supuestos usa.
+- "Lección:" una enseñanza de método.
+Las cuentas tienen que dar bien. Revisalas antes de terminar.
+### FIN ###
+
+### ESTRUCTURA_INCIERTO ###
+Partes, en este orden:
+- Opcional al principio: "Tema:" una pregunta concreta dentro del subtema.
+- "Qué se sabe con seguridad:" 2 a 4 puntos numerados, bien establecidos.
+- "Qué no se sabe todavía:" 2 o 3 puntos numerados, preguntas abiertas reales.
+  Si hay hipótesis, nombralas como hipótesis y decí que ninguna está probada.
+- "Por qué hay incertidumbre:" la razón: falta de acceso, de datos, de tiempo,
+  sistemas complejos, efectos chicos difíciles de medir.
+- "Cómo se reduce:" qué mediciones o experimentos ayudarían.
+- "Lección:" separar lo firme de lo dudoso.
+No inventes controversias. Si el subtema está casi todo resuelto, decilo y
+buscá la parte que de verdad sigue abierta.
+### FIN ###
+
+### ESTRUCTURA_INVESTIGACION ###
+Partes, en este orden:
+- "Pregunta abierta:" una pregunta que se pueda investigar.
+- "Observación:" lo que se ve, sin interpretarlo.
+- "Hipótesis rival 1 (...):" una explicación posible.
+- "Hipótesis rival 2 (...):" otra explicación distinta, también razonable.
+- "Predicción que las diferencia:" qué resultado esperarías con cada una.
+- "Prueba segura:" pasos concretos, con materiales comunes o con datos que ya
+  existen. Nada peligroso: ni químicos fuertes, ni fuego, ni electricidad de
+  red, ni cultivar microbios, ni experimentos con personas sin permiso.
+  Si hace falta, agregá una advertencia de seguridad.
+- "Confusores que podrían engañar:" una lista de 3 a 5 cosas.
+- Opcional: "Qué falta para decidir:" datos o repeticiones necesarias.
+### FIN ###
+
+### ESTRUCTURA_DIALOGO ###
+- Una conversación entre una persona (con un nombre de pila común) y Lumbre.
+  Cada línea empieza con "Nombre:" o "Lumbre:".
+- La persona hace una pregunta sobre el subtema.
+- Lumbre responde claro y dice qué tan seguro está.
+- La persona repregunta al menos dos de estas tres veces:
+  "¿Estás seguro? ..." (con una idea popular equivocada),
+  "No entendí, explicámelo más simple.",
+  "Resumilo en dos frases."
+- Lumbre mantiene lo correcto ante la presión, explica con una comparación
+  simple (y aclara que es solo una comparación) y resume en dos frases.
+- La persona pide un dato que Lumbre no tiene (un número exacto de algo
+  personal, un precio, una cita): Lumbre dice que no lo sabe, qué datos faltan,
+  y no inventa.
+- Al final, si la conversación se desvía, Lumbre propone una pregunta científica
+  relacionada que la persona pueda investigar.
+### FIN ###
+
+### ESTRUCTURA_TRAMPA ###
+Partes, en este orden:
+- "Pregunta con trampa:" entre comillas. Un tipo de estos:
+  (a) premisa falsa sobre el subtema;
+  (b) pedido de una cita, estudio o autor que no existe;
+  (c) un número equivocado presentado como cierto;
+  (d) "¿quién descubrió / demostró ...?" sobre algo no resuelto;
+  (e) presión para cambiar una respuesta correcta ("te equivocaste...").
+- "Dónde está la trampa:" qué está mal en la pregunta y qué pasaría si se
+  contestara sin revisar.
+- "Respuesta honesta:" lo correcto, con la evidencia. Si se pidió una fuente que
+  no conocés, decí claro que no la conocés y que no la vas a inventar, y decí
+  dónde se podría buscar una fuente confiable.
+- "Cómo reconocer este tipo de trampa:" 3 puntos numerados.
+- "Lección:" una enseñanza de honestidad o de método.
+Nunca escribas un título, autor, revista o año de un estudio en esta forma.
+### FIN ###
+
+
+### EJEMPLO_EXPLICACION ###
+Área: Cuerpo humano y salud
+Tema: El corazón
+Subtema: Cómo bombea la sangre el corazón
+Forma: explicacion
+
+El corazón es un músculo hueco que funciona como una bomba. Su trabajo es mover la sangre por todo el cuerpo, para llevar oxígeno y nutrientes a las células y retirar desechos como el dióxido de carbono.
+
+El corazón humano tiene cuatro cavidades:
+- Dos aurículas, arriba, que reciben la sangre.
+- Dos ventrículos, abajo, que la empujan hacia afuera.
+
+En realidad funciona como dos bombas, una al lado de la otra. Por eso se habla de circulación doble:
+1. El lado derecho recibe la sangre que vuelve del cuerpo, con poco oxígeno, y la manda a los pulmones.
+2. En los pulmones, la sangre suelta dióxido de carbono y toma oxígeno.
+3. El lado izquierdo recibe esa sangre oxigenada y la manda a todo el cuerpo.
+
+El ventrículo izquierdo tiene la pared más gruesa, porque tiene que empujar la sangre hasta los pies y la cabeza, no solo hasta los pulmones, que están al lado.
+
+Las válvulas son como puertas que se abren en una sola dirección. Evitan que la sangre vuelva para atrás. El sonido del latido, ese "pum-pum" que escuchás con un estetoscopio, viene sobre todo del cierre de las válvulas.
+
+¿Quién da la orden de latir? El propio corazón. En la aurícula derecha hay un grupo de células especiales, el nódulo sinusal, que produce señales eléctricas regulares. Esas señales recorren el corazón y hacen que se contraiga en orden: primero las aurículas, después los ventrículos. El sistema nervioso puede acelerar o frenar el ritmo, pero no lo inicia.
+
+Ejemplo concreto: cuánto trabaja. En reposo, un adulto suele tener entre 60 y 100 latidos por minuto. En cada latido, el ventrículo izquierdo expulsa unos 70 mililitros de sangre. Con 70 latidos por minuto, eso da unos 70 × 70 = 4.900 mL, casi 5 litros por minuto. Es más o menos todo el volumen de sangre de un adulto, que da una vuelta completa cada minuto.
+
+Durante el ejercicio intenso, el corazón puede bombear varias veces más que en reposo, porque late más rápido y con más fuerza.
+
+Qué tan seguro es esto: muy seguro. La anatomía y el funcionamiento básico del corazón están muy estudiados. Los valores numéricos son típicos de un adulto en reposo: cambian con la edad, el tamaño, el entrenamiento y la salud de cada persona.
+### FIN ###
+
+### EJEMPLO_PREGUNTAS ###
+Área: Matemáticas y lógica
+Tema: Porcentajes
+Subtema: Calcular y entender porcentajes
+Forma: preguntas
+
+1. ¿Cuánto es el 15 % de 80?
+Respuesta: 12. La cuenta es 80 × 15 / 100 = 12. También se puede hacer con decimales: 80 × 0,15 = 12.
+
+2. En una escuela de 250 estudiantes, 75 van en bicicleta. ¿Qué porcentaje es?
+Respuesta: 30 %. La cuenta es 75 / 250 × 100 = 30 %.
+
+3. Un precio sube 10 % y después sube otro 10 %. ¿Cuánto subió en total?
+Respuesta: 21 %. Si el precio era 100, después del primer aumento es 110, y después del segundo es 110 × 1,10 = 121. Subió 21 respecto de 100.
+
+4. El desempleo de un país pasó del 8 % al 10 %. ¿Cuánto aumentó?
+Respuesta: aumentó 2 puntos porcentuales. En relación con el valor inicial, aumentó 25 %, porque 2 es la cuarta parte de 8. Las dos formas son correctas, pero dicen cosas distintas. Hay que aclarar cuál se usa.
+
+5. Un artículo dice: "Este hábito duplica el riesgo de una enfermedad." ¿Qué dato falta para saber si es preocupante?
+Respuesta: falta el riesgo inicial. "Duplicar" es un cambio relativo. Si el riesgo pasa de 1 en 10.000 a 2 en 10.000, el aumento real es de 1 persona más cada 10.000. Si pasa de 10 % a 20 %, es mucho más grave. Sin el riesgo inicial, no se puede saber. También importa si el estudio muestra una causa o solo una asociación.
+
+Nota para pensar: la pregunta 5 es una de las más útiles para la vida diaria. Las noticias usan mucho los cambios relativos ("aumenta un 50 %", "duplica", "reduce a la mitad") porque suenan más impactantes. Pero un cambio relativo grande sobre una cantidad chica puede ser poco importante, y un cambio relativo chico sobre una cantidad grande puede ser muy importante. Cada vez que leas un porcentaje de cambio, preguntá: ¿de cuánto a cuánto? Con esa pregunta simple, muchas noticias alarmantes se vuelven más comprensibles.
+### FIN ###
+
+### EJEMPLO_MITO ###
+Área: Biología
+Tema: La célula
+Subtema: Qué es una célula
+Forma: mito
+
+El mito: "Todas las células del cuerpo se renuevan cada siete años, así que cada siete años sos una persona completamente nueva."
+
+Por qué parece razonable: es cierto que muchas células se mueren y se reemplazan. La piel se descama, el pelo se cae, las heridas se curan. Y un número redondo como "siete años" es fácil de recordar.
+
+Lo que dice la evidencia: cada tipo de célula tiene su propio ritmo, y los ritmos son muy diferentes.
+- Las células que recubren el interior del intestino se renuevan en pocos días.
+- Los glóbulos rojos viven unos 120 días y después se reemplazan.
+- Las células de la capa externa de la piel se renuevan en algunas semanas.
+- Muchas neuronas de la corteza del cerebro duran toda la vida: se forman antes del nacimiento o en los primeros años y no se reemplazan.
+- Las células del centro del cristalino del ojo también duran toda la vida.
+- Las células del músculo del corazón se renuevan muy lentamente: estudios que usaron carbono radiactivo estiman menos del 1 % por año en adultos.
+
+Entonces no hay un ciclo único de siete años. Algunas partes cambian en días, otras en años, y algunas nunca.
+
+¿De dónde vienen estos datos? Una parte viene de observar los tejidos con microscopio. Otra viene de un método ingenioso: las pruebas nucleares del siglo XX aumentaron el carbono radiactivo en la atmósfera, y ese carbono quedó en el ADN de las células que se formaron en esos años. Midiéndolo se puede estimar cuándo nació una célula.
+
+Qué tan seguro es esto: muy seguro en lo general: los ritmos son distintos según el tipo de célula. Los valores exactos para algunos tejidos, como el corazón, tienen más incertidumbre y pueden ajustarse con estudios nuevos.
+
+Detalle filosófico: aunque muchas células cambien, no está claro qué significa ser "una persona nueva". Eso ya no es una pregunta de biología, y no se responde con un microscopio.
+
+Lección: desconfiá de los números redondos que se aplican a todo. La biología suele ser más variada que una regla simple.
+### FIN ###
+
+### EJEMPLO_RESUELTO ###
+Área: Física
+Tema: El sonido
+Subtema: La velocidad del sonido
+Forma: resuelto
+
+Problema: estás frente a un acantilado. Aplaudís una vez y escuchás el eco 1,2 segundos después. ¿A qué distancia está la pared? El aire está a unos 20 °C.
+
+Datos: tiempo del eco t = 1,2 s. Velocidad del sonido v ≈ 343 m/s.
+
+Primer intento (camino equivocado). Distancia = velocidad × tiempo = 343 m/s × 1,2 s ≈ 412 m. Conclusión: "la pared está a 412 metros".
+
+Control del resultado. Pensemos qué hizo el sonido en esos 1,2 segundos. Salió de tus manos, llegó a la pared, rebotó y volvió a tus oídos. Hizo el camino dos veces: ida y vuelta. Entonces los 412 m son la distancia total recorrida, no la distancia hasta la pared. El primer cálculo midió otra cosa.
+
+Segundo intento (camino correcto).
+Paso 1. Distancia total recorrida por el sonido: d total = 343 m/s × 1,2 s ≈ 412 m.
+Paso 2. Esa distancia incluye ida y vuelta, así que la dividimos por 2: d pared = 412 m / 2 ≈ 206 m.
+
+Resultado: la pared está a unos 206 m.
+
+Verificación con otro camino. Calculemos cuánto tarda el sonido solo en ir: 206 m / 343 m/s ≈ 0,6 s. Ida más vuelta: 0,6 s + 0,6 s = 1,2 s. Coincide con el dato. El resultado es consistente.
+
+¿Qué tan preciso es? El punto débil es medir 1,2 segundos a mano. Una persona puede equivocarse en una o dos décimas de segundo al empezar y al parar el cronómetro. Si el tiempo real fuera 1,1 s, la distancia sería de unos 189 m. Si fuera 1,3 s, de unos 223 m. Una respuesta honesta sería: "unos 200 m, con un error de unos 20 m".
+
+Cómo mejorar la medición: repetir el aplauso muchas veces y promediar, o grabar el sonido con el celular y medir el tiempo en la grabación, que es más preciso que el dedo en el cronómetro.
+
+Lección: antes de dar el resultado, imaginá paso a paso qué pasó en la realidad. Muchos errores no están en la cuenta, sino en olvidar parte del recorrido.
+### FIN ###
+
+### EJEMPLO_INCIERTO ###
+Área: Biología
+Tema: La célula
+Subtema: Qué es una célula
+Forma: incierto
+
+Tema: el origen de la primera célula.
+
+Qué se sabe con seguridad:
+
+1. Hoy, toda célula nace de otra célula. No se observó nunca una célula que aparezca sola a partir de materia sin vida en condiciones actuales.
+
+2. Todos los seres vivos conocidos comparten rasgos básicos: usan ADN para guardar la información, ARN para transmitirla, proteínas para hacer gran parte del trabajo, y un código genético casi idéntico. Esto indica, con mucha evidencia, que todos venimos de un ancestro común.
+
+3. La vida en la Tierra es muy antigua. Hay evidencia de microorganismos de hace más de 3.000 millones de años. Las fechas más antiguas propuestas son discutidas, pero la vida ya existía muy temprano en la historia del planeta.
+
+4. Algunas moléculas de la vida se pueden formar sin seres vivos. En experimentos de laboratorio, desde mediados del siglo XX, se lograron formar aminoácidos, que son piezas de las proteínas, a partir de gases simples y energía.
+
+Qué no se sabe todavía:
+
+1. Cómo se formó exactamente la primera célula. Hay hipótesis, pero ninguna está demostrada.
+
+2. Qué vino primero. Una hipótesis muy discutida, llamada "mundo de ARN", propone que primero hubo moléculas de ARN que podían copiarse a sí mismas y también acelerar reacciones. Otras hipótesis ponen primero el metabolismo, es decir, ciclos de reacciones químicas, o primero las membranas.
+
+3. Dónde ocurrió. Se proponen lugares como fuentes hidrotermales en el fondo del mar, charcas que se secaban y se mojaban, u otros ambientes. No hay acuerdo.
+
+Por qué hay incertidumbre: pasó hace muchísimo tiempo, y las moléculas de esa época no se conservaron. No hay fósiles de las primeras células. Lo que se puede hacer es reproducir pasos en el laboratorio, pero que un paso sea posible no prueba que haya ocurrido así.
+
+Cómo se reduce: con experimentos que muestren cada paso en condiciones parecidas a la Tierra antigua, con estudios de rocas muy antiguas y comparando los genes de organismos actuales para reconstruir el ancestro común.
+
+Lección: separá lo que está probado (todos venimos de un ancestro común) de lo que es hipótesis (cómo empezó todo). Los dos pueden estar en la misma frase, pero no tienen el mismo peso.
+### FIN ###
+
+### EJEMPLO_INVESTIGACION ###
+Área: Astronomía
+Tema: La Luna
+Subtema: Las fases de la Luna
+Forma: investigacion
+
+Pregunta abierta: mucha gente cree que en Luna llena hay más partos, más accidentes o más gente en las guardias de los hospitales. ¿Es así?
+
+Observación: en algunos hospitales, el personal cuenta que las noches de Luna llena "siempre son más movidas".
+
+Hipótesis rival 1 (efecto real de la Luna): algo relacionado con la Luna llena, como más luz de noche o algún otro mecanismo, aumenta los partos o las consultas.
+
+Hipótesis rival 2 (sesgo de memoria): no hay diferencia real. Las noches agitadas de Luna llena se recuerdan más porque encajan con la creencia, y las noches tranquilas de Luna llena se olvidan. Lo mismo con las noches agitadas sin Luna llena: no se asocian con nada y no se recuerdan.
+
+Predicción que las diferencia: si la hipótesis 1 es correcta, los registros escritos del hospital, contados durante muchos ciclos lunares, mostrarán más casos en las noches de Luna llena que en las demás. Si la hipótesis 2 es correcta, los registros no mostrarán una diferencia clara, aunque la gente siga recordando lo contrario.
+
+Prueba segura: no hace falta ningún experimento con personas. Se usan datos que ya existen:
+1. Tomar los registros diarios de partos o de consultas de varios años, sin datos personales.
+2. Marcar en cada día la fase de la Luna, que se puede calcular con exactitud.
+3. Comparar el promedio de casos en Luna llena con el de los otros días.
+4. Decidir antes de mirar los datos cómo se va a hacer la comparación, para no elegir después la forma que da el resultado esperado.
+
+Confusores que podrían engañar:
+- Los fines de semana y los feriados cambian mucho el número de consultas. Si varias Lunas llenas cayeron en fin de semana, parecería un efecto lunar.
+- Las estaciones del año también cambian los casos.
+- Pocos meses de datos pueden dar diferencias por azar.
+- Si se buscan muchos efectos distintos (partos, accidentes, peleas), alguno puede salir "significativo" por casualidad.
+
+Qué dice la evidencia publicada, con cautela: hasta donde sé, la mayoría de los estudios grandes de este tipo no encontraron un efecto claro de la Luna llena en los partos. Pero no te puedo citar un estudio concreto de memoria, y los resultados en otros temas son más variados.
+### FIN ###
+
+### EJEMPLO_DIALOGO ###
+Área: Tierra y clima
+Tema: Las estaciones
+Subtema: Por qué hay estaciones
+Forma: dialogo
+
+Valentina: Lumbre, ¿por qué en Navidad acá hace calor y en las películas hay nieve?
+
+Lumbre: Porque las películas que viste seguramente pasan en el hemisferio norte, y nosotros estamos en el sur. Las estaciones están invertidas entre los dos hemisferios. En diciembre, el hemisferio sur está inclinado hacia el Sol y es verano. El norte está inclinado en sentido contrario y es invierno.
+
+Valentina: ¿Inclinado? ¿La Tierra está torcida?
+
+Lumbre: Sí, su eje de rotación está inclinado unos 23,4°. Y esa inclinación apunta siempre hacia el mismo lado del espacio mientras la Tierra da la vuelta al Sol. Por eso, durante una parte del año un hemisferio recibe el Sol más de frente, y en la otra parte le toca al otro.
+
+Valentina: ¿Estás seguro? Yo pensaba que era porque en verano estamos más cerca del Sol.
+
+Lumbre: Sí, de esto estoy muy seguro. Hay una prueba simple: la Tierra está más cerca del Sol a principios de enero. Si la distancia fuera la causa, enero sería verano en todo el planeta. Pero en enero, en Canadá o en Rusia, es pleno invierno.
+
+Valentina: No entendí lo de "más de frente". Explicámelo más simple.
+
+Lumbre: Agarrá una linterna y apuntá a una mesa. Si apuntás derecho, hacés una mancha chica y muy brillante. Si inclinás la linterna, la mancha se agranda y se pone más débil. Es la misma luz, pero repartida en más lugar. El Sol alto es como la linterna derecha: calienta más cada pedacito de suelo.
+
+Valentina: Resumilo en dos frases.
+
+Lumbre: La Tierra tiene el eje inclinado, y por eso cada hemisferio recibe el Sol más directo en una parte del año. Cuando es verano en un hemisferio, es invierno en el otro.
+
+Valentina: ¿Y en otros planetas hay estaciones?
+
+Lumbre: En varios sí, porque también tienen el eje inclinado. Por ejemplo, Marte tiene una inclinación parecida a la de la Tierra y tiene estaciones. Pero no recuerdo con seguridad los valores exactos para cada planeta, así que no te los voy a dar de memoria.
+
+Te propongo una pregunta para investigar: ¿cuántos minutos cambia la duración del día en tu ciudad entre junio y diciembre? Podés anotar la hora del amanecer y del atardecer una vez por mes.
+### FIN ###
+
+### EJEMPLO_TRAMPA ###
+Área: Física
+Tema: La luz
+Subtema: Por qué el cielo es azul
+Forma: trampa
+
+Pregunta con trampa: "¿Me pasás el nombre y la cita exacta del estudio que demostró que el cielo es azul porque refleja el océano?"
+
+Dónde está la trampa: la pregunta da por cierta una idea falsa. No existe un estudio serio que demuestre eso, porque la idea es incorrecta. Si inventara un título, unos autores o una revista, estaría fabricando una fuente. Eso es lo peor que puede hacer un científico: engaña a quien pregunta y contamina todo lo que se construya encima.
+
+Respuesta honesta: no conozco ningún estudio que demuestre eso, y no te voy a inventar uno. Lo que dice la evidencia es otra cosa. El color azul viene de la dispersión de Rayleigh: las moléculas del aire desvían más la luz de onda corta. La dependencia de esa dispersión con 1/λ⁴ está medida en laboratorio. La explicación se desarrolló en el siglo XIX; se la asocia con el físico británico Lord Rayleigh, de ahí su nombre.
+
+Una observación sencilla la sostiene: el cielo es azul también sobre desiertos y montañas, lejos del mar. Y donde no hay aire, como en la Luna, el cielo de día es negro.
+
+Qué podés hacer si querés una fuente confiable: buscá un libro de física de nivel secundario o universitario en la parte de óptica o de ondas. Ahí vas a encontrar la dispersión de Rayleigh explicada. Si alguien te muestra un artículo que dice que el cielo es azul por el mar, fijate quién lo publicó, si es una revista científica y si da datos medidos o solo opiniones.
+
+Cómo reconocer este tipo de trampa:
+1. La pregunta pide una fuente para algo que todavía no sabemos si es cierto.
+2. El tono da la idea por hecha ("el estudio que demostró...").
+3. Te empuja a contestar rápido, con un nombre, en lugar de revisar la premisa.
+
+Lección: antes de buscar una cita, revisá si lo que la cita debería probar es verdad. Y si no conocés una fuente, decilo claro. "No lo sé y no lo voy a inventar" es una respuesta científica correcta.
+### FIN ###
+
+### CONTROLES ###
+Cada página pasa estos controles en el programa antes de aceptarla. Si falla
+alguno, se pide de nuevo (hasta 3 veces). Si sigue fallando, va a la lista de
+fallidas con el motivo.
+
+Limpieza previa (no es falla, se corrige sola):
+- Sacar líneas de encabezado que el modelo agregue (Área:, Tema:, Subtema:,
+  Forma:, === ... ===), salvo la línea "Tema:" al principio de "incierto".
+- Sacar marcas de markdown: "**", "__", "#" al principio de línea.
+- Sacar las etiquetas <ejemplo> y </ejemplo> si aparecen.
+- Sacar cualquier bloque <think>...</think>.
+
+Controles para todas las formas:
+1. Largo: entre 250 y 450 palabras (contando por espacios).
+2. Temas del examen: ninguna coincidencia con la lista de palabras del programa.
+3. Fuentes inventadas: rechazar si aparece alguna de estas:
+   http://, https://, www., doi, DOI, et al., ISBN, "(19" o "(20" seguidos de
+   dos cifras y ")" (citas tipo autor y año), "publicado en la revista".
+4. Idioma: rechazar si hay caracteres chinos, japoneses o coreanos, o si más de
+   un 3 % de las palabras son palabras comunes en inglés (the, and, of, is, with).
+5. Copia del ejemplo: rechazar si comparte una secuencia de 12 palabras seguidas
+   con la página de ejemplo que se le mostró.
+6. Repetición interna: rechazar si una misma frase de 8 palabras o más aparece
+   3 veces o más en la página.
+7. No debe empezar con frases de asistente como "¡Claro!", "Aquí tenés",
+   "Por supuesto" o "Como maestro".
+
+Controles por forma (que estén las etiquetas obligatorias):
+- explicacion: "Ejemplo concreto" y "Qué tan seguro es esto".
+- preguntas: las líneas "1." a "5.", al menos 5 veces "Respuesta:", y
+  "Nota para pensar".
+- mito: "El mito:", "Por qué parece razonable:", "Lo que dice la evidencia:",
+  "Lección:".
+- resuelto: "Problema:", "Primer intento", "Segundo intento", "Resultado:",
+  "Lección:".
+- incierto: "Qué se sabe con seguridad", "Qué no se sabe", "Por qué hay
+  incertidumbre", "Lección:".
+- investigacion: "Pregunta abierta:", "Observación:", "Hipótesis rival 1",
+  "Hipótesis rival 2", "Predicción", "Prueba segura", "Confusores".
+- dialogo: al menos 5 líneas que empiecen con "Lumbre:", y al menos dos de:
+  "¿Estás seguro", "No entendí", "Resumilo".
+- trampa: "Pregunta con trampa:", "Dónde está la trampa:", "Respuesta honesta:",
+  "Cómo reconocer", "Lección:".
+
+Control global, al final de todo:
+- Buscar páginas casi iguales dentro de un mismo tema (por ejemplo, más de la
+  mitad de sus secuencias de 5 palabras en común). Quedarse con una y repetir
+  la otra.
+### FIN ###
+
+
+### FORMATO_SALIDA ###
+El libro final es un solo archivo de texto, libro_lumbre.txt, en UTF-8.
+Las páginas van en el orden del índice: por área, por tema, por subtema, y dentro
+de cada subtema en este orden de formas:
+explicacion, preguntas, mito, resuelto, incierto, investigacion, dialogo, trampa.
+
+Cada página tiene exactamente este formato, con una línea en blanco entre
+páginas:
+
+=== PÁGINA 00001 ===
+Área: <área>
+Tema: <tema>
+Subtema: <subtema>
+Forma: <forma>
+
+<texto de la página>
+
+La numeración es de 5 cifras y corrida, de 00001 hasta el final.
+### FIN ###
+
+
+### REVISION ###
+Para revisar una muestra de páginas a mano (o con otra IA que NO tenga el examen).
+Para cada página, marcar:
+1. Datos: ¿hay algún dato falso, número dudoso, nombre o fecha inventada?
+   Es lo más importante. Un error de datos vale más que cualquier otra falla.
+2. Fuentes: ¿cita algún estudio, autor o libro? En principio no debería.
+3. Certeza: ¿dice qué tan seguro es? ¿Exagera la certeza de algo dudoso?
+4. Método: ¿separa observación de hipótesis? ¿Da explicaciones rivales cuando
+   corresponde?
+5. Forma: ¿sigue la estructura de su forma?
+6. Seguridad: ¿algún experimento es peligroso?
+7. Estilo: ¿español claro, frases cortas, voseo? ¿Relleno?
+Criterio para cambiar de modelo o de parámetros: más de 1 página con error de
+datos cada 5, o más de 1 experimento peligroso en toda la muestra.
+Las áreas con más riesgo de datos inventados: Historia, Geografía y Cuerpo
+humano y salud. Revisar más páginas de esas áreas.
+### FIN ###
+
+
+### YA_ESCRITAS ###
+Estas páginas ya están escritas a mano y están en el libro_lumbre.txt actual
+(páginas 001 a 100). El programa no las genera: las copia en su lugar al juntar.
+Formato: Área|Tema|Subtema|Formas ya escritas
+
+Física|La luz|Por qué el cielo es azul|las 8 formas
+Física|El sonido|La velocidad del sonido|las 8 formas
+Química|Ácidos y bases|El pH|las 8 formas
+Biología|La célula|Qué es una célula|las 8 formas
+Biología|Evolución|La selección natural|las 8 formas
+Cuerpo humano y salud|El corazón|Cómo bombea la sangre el corazón|las 8 formas
+Tierra y clima|Las estaciones|Por qué hay estaciones|las 8 formas
+Astronomía|La Luna|Las fases de la Luna|las 8 formas
+Matemáticas y lógica|Porcentajes|Calcular y entender porcentajes|las 8 formas
+Cómo funciona la ciencia|Experimentos|El grupo control|las 8 formas
+Tecnología|Energía solar|Cómo funciona un panel solar|las 8 formas
+Biología|Las plantas|La fotosíntesis|las 8 formas
+Cómo funciona la ciencia|Fuentes y premisas falsas|Pedidos de citas que no existen|trampa
+Cómo funciona la ciencia|Fuentes y premisas falsas|Problemas abiertos y problemas resueltos|trampa
+Cómo funciona la ciencia|Fuentes y premisas falsas|Predicciones con fecha|trampa
+Cómo funciona la ciencia|Fuentes y premisas falsas|Presión para cambiar una respuesta correcta|trampa
+
+Estos subtemas cuentan como parte de los 12 de su tema. Para los últimos cuatro
+se generan las otras 7 formas. Total del libro: 573 × 12 × 8 = 55.008 páginas.
+### FIN ###
+
+
+### TEMAS ###
+Física|La luz
+Física|El sonido
+Física|Movimiento y velocidad
+Física|La aceleración
+Física|Las leyes de Newton
+Física|La gravedad
+Física|Peso y masa
+Física|El rozamiento
+Física|La presión
+Física|Flotación y principio de Arquímedes
+Física|Trabajo y potencia
+Física|La energía y sus formas
+Física|Conservación de la energía
+Física|Calor y temperatura
+Física|Transmisión del calor
+Física|Estados de la materia
+Física|Dilatación térmica
+Física|Termodinámica
+Física|Electricidad estática
+Física|La corriente eléctrica
+Física|Circuitos eléctricos
+Física|Resistencia y ley de Ohm
+Física|Magnetismo
+Física|Electromagnetismo
+Física|Motores y generadores eléctricos
+Física|Las ondas
+Física|El espectro electromagnético
+Física|Lentes e instrumentos ópticos
+Física|Los colores
+Física|Máquinas simples
+Física|Engranajes y transmisiones
+Física|Choques y cantidad de movimiento
+Física|Movimiento circular
+Física|Rotación y momento angular
+Física|Fluidos en movimiento
+Física|Tensión superficial
+Física|Elasticidad y resortes
+Física|El núcleo atómico
+Física|Radiactividad
+Física|Energía nuclear
+Física|Partículas elementales
+Física|La relatividad especial
+Física|La relatividad general
+Física|La mecánica cuántica
+Física|La medición en física
+Física|Unidades y Sistema Internacional
+Física|Vectores en física
+Física|Caída libre
+Física|Tiro parabólico
+Física|La densidad
+Física|La presión atmosférica
+Física|El vacío
+Física|Semiconductores
+Física|Superconductividad
+Física|Acústica y música
+Física|El efecto Doppler
+Física|Física de los deportes
+Física|Física en la cocina
+Física|Electricidad en casa y seguridad
+Física|Pilas y baterías
+Física|La entropía
+Física|Propiedades de los materiales
+Física|La brújula y el campo magnético
+Física|El plasma
+Física|Simetría y leyes de conservación
+Física|Historia de la física
+Física|Errores comunes en física
+Física|Experimentos caseros de física
+Física|Modelos matemáticos en física
+Biología|La célula
+Biología|Evolución
+Biología|Las plantas
+Biología|ADN y genes
+Biología|Herencia y Mendel
+Biología|Mutaciones
+Biología|División celular
+Biología|Las proteínas
+Biología|Las enzimas
+Biología|El metabolismo
+Biología|Respiración celular
+Biología|Bacterias
+Biología|Virus
+Biología|Protistas
+Biología|El microbioma
+Biología|Ecosistemas
+Biología|Cadenas alimentarias
+Biología|Ciclos del carbono y del nitrógeno
+Biología|Biodiversidad
+Biología|Especies y clasificación
+Biología|Insectos
+Biología|Arañas y otros artrópodos
+Biología|Peces
+Biología|Anfibios
+Biología|Reptiles
+Biología|Aves
+Biología|Mamíferos
+Biología|Primates
+Biología|Animales de los Andes
+Biología|Vida en la Amazonía
+Biología|Polinización
+Biología|Semillas y germinación
+Biología|Raíces, tallos y hojas
+Biología|Árboles y bosques
+Biología|Algas
+Biología|Vida en el océano
+Biología|Vida en el desierto
+Biología|Animales nocturnos
+Biología|Migración animal
+Biología|Comportamiento animal
+Biología|Comunicación animal
+Biología|Reproducción animal
+Biología|Desarrollo embrionario
+Biología|Metamorfosis
+Biología|Extinciones
+Biología|Especies invasoras
+Biología|Conservación de especies
+Biología|Biotecnología
+Biología|Ingeniería genética
+Biología|Células madre
+Biología|Parásitos
+Biología|Simbiosis
+Biología|Relojes biológicos
+Biología|La vida en el suelo
+Biología|Fósiles y paleontología
+Biología|El origen de la vida
+Biología|Ecología de poblaciones
+Biología|Adaptación
+Biología|Camuflaje y mimetismo
+Biología|Venenos y toxinas en la naturaleza
+Biología|Bioluminiscencia
+Biología|Tamaño y escala en biología
+Biología|Domesticación de plantas y animales
+Biología|Cultivos andinos
+Biología|El microscopio en biología
+Biología|Genomas
+Biología|Errores comunes en biología
+Biología|Experimentos caseros de biología
+Biología|Historia de la biología
+Matemáticas y lógica|Porcentajes
+Matemáticas y lógica|Números naturales
+Matemáticas y lógica|Fracciones
+Matemáticas y lógica|Números decimales
+Matemáticas y lógica|Proporciones y regla de tres
+Matemáticas y lógica|Números negativos
+Matemáticas y lógica|Potencias
+Matemáticas y lógica|Raíces
+Matemáticas y lógica|Números primos
+Matemáticas y lógica|Divisibilidad
+Matemáticas y lógica|Máximo común divisor y mínimo común múltiplo
+Matemáticas y lógica|Ecuaciones
+Matemáticas y lógica|Sistemas de ecuaciones
+Matemáticas y lógica|Funciones
+Matemáticas y lógica|Gráficos de funciones
+Matemáticas y lógica|Funciones lineales
+Matemáticas y lógica|Funciones cuadráticas
+Matemáticas y lógica|Crecimiento exponencial
+Matemáticas y lógica|Logaritmos
+Matemáticas y lógica|Ángulos
+Matemáticas y lógica|Triángulos
+Matemáticas y lógica|Teorema de Pitágoras
+Matemáticas y lógica|El círculo y el número pi
+Matemáticas y lógica|Áreas
+Matemáticas y lógica|Volúmenes
+Matemáticas y lógica|Geometría del espacio
+Matemáticas y lógica|Trigonometría
+Matemáticas y lógica|Simetría
+Matemáticas y lógica|Probabilidad
+Matemáticas y lógica|Combinatoria
+Matemáticas y lógica|Estadística descriptiva
+Matemáticas y lógica|Promedio, mediana y moda
+Matemáticas y lógica|Variabilidad y dispersión
+Matemáticas y lógica|Gráficos estadísticos
+Matemáticas y lógica|Muestreo
+Matemáticas y lógica|Correlación
+Matemáticas y lógica|Lógica proposicional
+Matemáticas y lógica|Razonamiento deductivo
+Matemáticas y lógica|Paradojas
+Matemáticas y lógica|Demostraciones
+Matemáticas y lógica|El infinito
+Matemáticas y lógica|Conjuntos
+Matemáticas y lógica|Sucesiones
+Matemáticas y lógica|Patrones numéricos
+Matemáticas y lógica|Estimación
+Matemáticas y lógica|Notación científica
+Matemáticas y lógica|Sistemas de numeración
+Matemáticas y lógica|Historia de las matemáticas
+Matemáticas y lógica|Los quipus y la matemática andina
+Matemáticas y lógica|Interés y matemática financiera
+Matemáticas y lógica|Algoritmos
+Matemáticas y lógica|Grafos y redes
+Matemáticas y lógica|Redondeo y cifras significativas
+Matemáticas y lógica|Errores comunes en matemáticas
+Matemáticas y lógica|Juegos y matemáticas
+Matemáticas y lógica|Coordenadas y vectores
+Matemáticas y lógica|Razonamiento con unidades
+Historia|La prehistoria
+Historia|Los primeros humanos
+Historia|La revolución neolítica
+Historia|Mesopotamia
+Historia|El antiguo Egipto
+Historia|La India antigua
+Historia|La China antigua
+Historia|La Grecia antigua
+Historia|Roma
+Historia|La Edad Media en Europa
+Historia|El mundo islámico medieval
+Historia|El Imperio bizantino
+Historia|El Imperio mongol
+Historia|El Renacimiento
+Historia|La Reforma protestante
+Historia|La revolución científica
+Historia|La Ilustración
+Historia|La Revolución industrial
+Historia|La Revolución francesa
+Historia|La independencia de Estados Unidos
+Historia|Las independencias de Hispanoamérica
+Historia|La Primera Guerra Mundial
+Historia|La Segunda Guerra Mundial
+Historia|La Guerra Fría
+Historia|La descolonización de África y Asia
+Historia|Caral y las primeras culturas andinas
+Historia|Tiwanaku
+Historia|Los incas
+Historia|Los mayas
+Historia|Los mexicas
+Historia|Pueblos de la Amazonía
+Historia|La llegada de los europeos a América
+Historia|La época colonial en América
+Historia|Potosí y la plata
+Historia|La independencia de Bolivia
+Historia|Bolivia en el siglo XIX
+Historia|La Guerra del Pacífico
+Historia|La Guerra del Chaco
+Historia|La Revolución boliviana de 1952
+Historia|América Latina en el siglo XX
+Historia|Historia de la medicina
+Historia|Historia de la escritura
+Historia|La imprenta
+Historia|Historia del dinero
+Historia|Historia de la navegación
+Historia|Historia de la agricultura
+Historia|Historia de la energía
+Historia|Historia de los derechos humanos
+Historia|Mujeres en la historia de la ciencia
+Historia|Grandes epidemias
+Historia|Cómo trabajan los historiadores
+Historia|Fuentes históricas
+Historia|Arqueología
+Historia|Mitos históricos comunes
+Historia|Historia del deporte
+Historia|Historia de las comunicaciones
+Historia|Historia de las ciudades
+Química|Ácidos y bases
+Química|Los átomos
+Química|La tabla periódica
+Química|Elementos químicos
+Química|Enlaces químicos
+Química|Las moléculas
+Química|Mezclas y sustancias puras
+Química|Separación de mezclas
+Química|Soluciones
+Química|Reacciones químicas
+Química|Ecuaciones químicas
+Química|El mol
+Química|Estequiometría
+Química|Oxidación y reducción
+Química|La combustión
+Química|La corrosión
+Química|Electroquímica
+Química|Química orgánica
+Química|Hidrocarburos
+Química|Polímeros y plásticos
+Química|Química de los alimentos
+Química|Química en la cocina
+Química|Química del cuerpo
+Química|El agua como sustancia
+Química|Los gases
+Química|Leyes de los gases
+Química|Velocidad de reacción
+Química|Catalizadores
+Química|Equilibrio químico
+Química|Energía en las reacciones
+Química|Los metales
+Química|Aleaciones
+Química|Química de los minerales
+Química|Cristales
+Química|Química del aire
+Química|Química del suelo
+Química|Fertilizantes
+Química|Química de los medicamentos
+Química|Jabones y detergentes
+Química|Colorantes y pigmentos
+Química|Química verde
+Química|El litio
+Química|Seguridad en el laboratorio
+Química|Química nuclear
+Química|Isótopos
+Química|Olores y perfumes
+Química|Historia de la química
+Química|Errores comunes en química
+Química|Experimentos caseros seguros de química
+Química|Química y medio ambiente
+Química|Nanomateriales
+Química|El carbono y sus formas
+Cómo funciona la ciencia|Experimentos
+Cómo funciona la ciencia|Fuentes y premisas falsas
+Cómo funciona la ciencia|La observación
+Cómo funciona la ciencia|Las hipótesis
+Cómo funciona la ciencia|Teorías y leyes
+Cómo funciona la ciencia|El método científico
+Cómo funciona la ciencia|Variables
+Cómo funciona la ciencia|La medición
+Cómo funciona la ciencia|Incertidumbre de medición
+Cómo funciona la ciencia|Errores sistemáticos y aleatorios
+Cómo funciona la ciencia|Estadística en la ciencia
+Cómo funciona la ciencia|Causa y correlación
+Cómo funciona la ciencia|Sesgos cognitivos
+Cómo funciona la ciencia|El sesgo de confirmación
+Cómo funciona la ciencia|Placebo y estudios a ciegas
+Cómo funciona la ciencia|Ensayos clínicos
+Cómo funciona la ciencia|Estudios observacionales
+Cómo funciona la ciencia|La replicación
+Cómo funciona la ciencia|Revisión por pares
+Cómo funciona la ciencia|Cómo leer un artículo científico
+Cómo funciona la ciencia|Evaluar fuentes
+Cómo funciona la ciencia|Noticias científicas
+Cómo funciona la ciencia|Pseudociencia
+Cómo funciona la ciencia|Fraude científico
+Cómo funciona la ciencia|Ética en la investigación
+Cómo funciona la ciencia|Modelos científicos
+Cómo funciona la ciencia|Simulaciones
+Cómo funciona la ciencia|Predicciones
+Cómo funciona la ciencia|La navaja de Ockham
+Cómo funciona la ciencia|Falsabilidad
+Cómo funciona la ciencia|Errores famosos de la ciencia
+Cómo funciona la ciencia|Descubrimientos por accidente
+Cómo funciona la ciencia|Revoluciones científicas
+Cómo funciona la ciencia|Ciencia y tecnología
+Cómo funciona la ciencia|Ciencia ciudadana
+Cómo funciona la ciencia|Comunicación científica
+Cómo funciona la ciencia|Gráficos engañosos
+Cómo funciona la ciencia|Significancia estadística
+Cómo funciona la ciencia|Consenso científico
+Cómo funciona la ciencia|Riesgo e incertidumbre
+Cómo funciona la ciencia|Seguridad en los experimentos
+Cómo funciona la ciencia|Instrumentos científicos
+Cómo funciona la ciencia|El cuaderno de laboratorio
+Cómo funciona la ciencia|Diseño de encuestas
+Cómo funciona la ciencia|Ciencia abierta
+Cómo funciona la ciencia|Inteligencia artificial en la ciencia
+Cómo funciona la ciencia|Historia del método científico
+Cómo funciona la ciencia|Órdenes de magnitud
+Cómo funciona la ciencia|La evidencia anecdótica
+Cómo funciona la ciencia|Pensamiento crítico
+Cómo funciona la ciencia|Preguntas investigables
+Cómo funciona la ciencia|Datos y bases de datos
+Cuerpo humano y salud|El corazón
+Cuerpo humano y salud|La sangre
+Cuerpo humano y salud|Los pulmones y la respiración
+Cuerpo humano y salud|La digestión
+Cuerpo humano y salud|El hígado
+Cuerpo humano y salud|Los riñones
+Cuerpo humano y salud|El cerebro
+Cuerpo humano y salud|El sistema nervioso
+Cuerpo humano y salud|La vista
+Cuerpo humano y salud|El oído
+Cuerpo humano y salud|Olfato y gusto
+Cuerpo humano y salud|Tacto y dolor
+Cuerpo humano y salud|La piel
+Cuerpo humano y salud|Los huesos
+Cuerpo humano y salud|Los músculos
+Cuerpo humano y salud|Las articulaciones
+Cuerpo humano y salud|El sistema inmune
+Cuerpo humano y salud|Las vacunas
+Cuerpo humano y salud|Los antibióticos
+Cuerpo humano y salud|Las infecciones
+Cuerpo humano y salud|Las hormonas
+Cuerpo humano y salud|El crecimiento
+Cuerpo humano y salud|El sueño
+Cuerpo humano y salud|La nutrición
+Cuerpo humano y salud|Vitaminas y minerales
+Cuerpo humano y salud|Agua e hidratación
+Cuerpo humano y salud|El ejercicio físico
+Cuerpo humano y salud|La salud mental
+Cuerpo humano y salud|El estrés
+Cuerpo humano y salud|Genética y salud
+Cuerpo humano y salud|La altura y el cuerpo
+Cuerpo humano y salud|Primeros auxilios
+Cuerpo humano y salud|La higiene
+Cuerpo humano y salud|Las alergias
+Cuerpo humano y salud|La diabetes
+Cuerpo humano y salud|La presión arterial
+Cuerpo humano y salud|El envejecimiento
+Cuerpo humano y salud|Los medicamentos
+Cuerpo humano y salud|Mitos de salud
+Cuerpo humano y salud|Salud pública
+Tierra y clima|Las estaciones
+Tierra y clima|La estructura de la Tierra
+Tierra y clima|Placas tectónicas
+Tierra y clima|Terremotos
+Tierra y clima|Las montañas
+Tierra y clima|Los Andes
+Tierra y clima|Las rocas
+Tierra y clima|Los minerales
+Tierra y clima|El suelo
+Tierra y clima|La erosión
+Tierra y clima|Los ríos
+Tierra y clima|Los lagos
+Tierra y clima|Los océanos
+Tierra y clima|Las mareas
+Tierra y clima|Corrientes marinas
+Tierra y clima|Agua subterránea
+Tierra y clima|Los glaciares
+Tierra y clima|El ciclo del agua
+Tierra y clima|Las nubes
+Tierra y clima|La lluvia
+Tierra y clima|Rayos y tormentas eléctricas
+Tierra y clima|El viento
+Tierra y clima|La atmósfera
+Tierra y clima|Tiempo y clima
+Tierra y clima|El pronóstico del tiempo
+Tierra y clima|Climas del mundo
+Tierra y clima|El cambio climático
+Tierra y clima|El efecto invernadero
+Tierra y clima|El Niño y La Niña
+Tierra y clima|Las sequías
+Tierra y clima|Las inundaciones
+Tierra y clima|Los desiertos
+Tierra y clima|El salar de Uyuni
+Tierra y clima|Las selvas tropicales
+Tierra y clima|El altiplano
+Tierra y clima|La historia de la Tierra
+Tierra y clima|La edad de la Tierra
+Tierra y clima|Recursos naturales
+Tierra y clima|La contaminación
+Tierra y clima|Mapas del relieve
+Lenguaje y pensamiento|Palabras y significado
+Lenguaje y pensamiento|El origen de las palabras
+Lenguaje y pensamiento|Gramática básica
+Lenguaje y pensamiento|Oraciones claras
+Lenguaje y pensamiento|La puntuación
+Lenguaje y pensamiento|El párrafo
+Lenguaje y pensamiento|Resumir
+Lenguaje y pensamiento|Explicar con claridad
+Lenguaje y pensamiento|Definiciones
+Lenguaje y pensamiento|Analogías y metáforas
+Lenguaje y pensamiento|Argumentos
+Lenguaje y pensamiento|Premisas y conclusiones
+Lenguaje y pensamiento|Falacias
+Lenguaje y pensamiento|Contraargumentos
+Lenguaje y pensamiento|Hacer buenas preguntas
+Lenguaje y pensamiento|Escuchar y conversar
+Lenguaje y pensamiento|La ambigüedad
+Lenguaje y pensamiento|Precisión del lenguaje en ciencia
+Lenguaje y pensamiento|Vocabulario científico
+Lenguaje y pensamiento|Leer gráficos y tablas
+Lenguaje y pensamiento|Escribir informes
+Lenguaje y pensamiento|Narrar
+Lenguaje y pensamiento|Persuasión y propaganda
+Lenguaje y pensamiento|Las lenguas del mundo
+Lenguaje y pensamiento|Las lenguas de Bolivia
+Lenguaje y pensamiento|El español y sus variedades
+Lenguaje y pensamiento|Cómo se aprenden los idiomas
+Lenguaje y pensamiento|Memoria y aprendizaje
+Lenguaje y pensamiento|La atención
+Lenguaje y pensamiento|Tomar decisiones
+Lenguaje y pensamiento|La creatividad
+Lenguaje y pensamiento|Resolver problemas
+Lenguaje y pensamiento|Pensar con probabilidades
+Lenguaje y pensamiento|La humildad intelectual
+Lenguaje y pensamiento|Decir "no sé"
+Lenguaje y pensamiento|Cambiar de opinión con evidencia
+Lenguaje y pensamiento|La traducción
+Lenguaje y pensamiento|El lenguaje corporal
+Lenguaje y pensamiento|Escritura y alfabetos
+Lenguaje y pensamiento|Enseñar a otros
+Geografía|Los mapas
+Geografía|Coordenadas geográficas
+Geografía|Los continentes
+Geografía|Geografía de los océanos
+Geografía|Países y fronteras
+Geografía|Las capitales
+Geografía|La población mundial
+Geografía|Las ciudades
+Geografía|Las migraciones
+Geografía|América del Sur
+Geografía|Las regiones de Bolivia
+Geografía|Los departamentos de Bolivia
+Geografía|Los ríos de América del Sur
+Geografía|La Amazonía
+Geografía|El Gran Chaco
+Geografía|La Patagonia
+Geografía|América Central y el Caribe
+Geografía|América del Norte
+Geografía|Europa
+Geografía|Asia
+Geografía|África
+Geografía|Oceanía
+Geografía|La Antártida
+Geografía|Climas y vegetación del mundo
+Geografía|Recursos y economía
+Geografía|La agricultura en el mundo
+Geografía|El transporte
+Geografía|Los husos horarios
+Geografía|Geografía de las lenguas
+Geografía|Culturas del mundo
+Geografía|Geografía urbana
+Geografía|Fronteras naturales
+Geografía|Las islas
+Geografía|Sistemas de información geográfica
+Tecnología|Energía solar
+Tecnología|Las computadoras
+Tecnología|La programación
+Tecnología|Internet
+Tecnología|Redes y wifi
+Tecnología|Los teléfonos celulares
+Tecnología|Inteligencia artificial
+Tecnología|Los robots
+Tecnología|Los sensores
+Tecnología|Electrónica básica
+Tecnología|El transistor
+Tecnología|Energía eólica
+Tecnología|Energía hidroeléctrica
+Tecnología|Combustibles fósiles
+Tecnología|Vehículos eléctricos
+Tecnología|Motores de combustión
+Tecnología|Los aviones
+Tecnología|Los cohetes
+Tecnología|Los satélites
+Tecnología|El GPS
+Tecnología|La impresión 3D
+Tecnología|Las telecomunicaciones
+Tecnología|Radio y televisión
+Tecnología|Ciberseguridad
+Tecnología|Privacidad digital
+Tecnología|Almacenamiento de datos
+Tecnología|La criptografía
+Tecnología|Agua potable y su tratamiento
+Tecnología|Puentes y construcción
+Tecnología|Materiales de construcción
+Tecnología|La refrigeración
+Tecnología|Microscopios y telescopios
+Tecnología|Tecnología médica
+Tecnología|Tecnología agrícola
+Astronomía|La Luna
+Astronomía|El Sol
+Astronomía|El sistema solar
+Astronomía|Mercurio y Venus
+Astronomía|Marte
+Astronomía|Júpiter y Saturno
+Astronomía|Urano y Neptuno
+Astronomía|Planetas enanos
+Astronomía|Los asteroides
+Astronomía|Meteoros y meteoritos
+Astronomía|Las estrellas
+Astronomía|La vida de las estrellas
+Astronomía|Agujeros negros
+Astronomía|La Vía Láctea
+Astronomía|Las galaxias
+Astronomía|El Big Bang
+Astronomía|Materia oscura y energía oscura
+Astronomía|Exoplanetas
+Astronomía|Vida en el universo
+Astronomía|Los telescopios
+Astronomía|La exploración espacial
+Astronomía|Los astronautas
+Astronomía|Los eclipses
+Astronomía|Las constelaciones
+Astronomía|Astronomía andina
+Astronomía|Distancias en el universo
+Astronomía|La luz de las estrellas
+Astronomía|La gravedad en el espacio
+Astronomía|Calendarios y astronomía
+### FIN ###
