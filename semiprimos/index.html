@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Semiprimos en bits</title>
+<meta name="claude:search" content="Taller interactivo en español sobre factorizar semiprimos equilibrados escritos en bits. La persona mueve bits de 0 y 1 en dos factores y ve el producto compararse con N, en casos de 10, 100 y 1000 bits. Mide en vivo cómo crece el tiempo de búsqueda y muestra el tamaño del problema SAT. Fondo claro, bits en azul eléctrico, estilo técnico.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Mono:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2f1ed,#0c0e12);--ink:light-dark(#0e1116,#eceef2);--paper:light-dark(#fff,#161a21);--line:light-dark(#d6d4cd,#2b313b);--soft:light-dark(#5c6066,#9aa2ad);--on:light-dark(#1247ff,#5b86ff);--off:light-dark(#c9c7c0,#39404b);--bad:light-dark(#d02517,#ff7a68);--ok:light-dark(#0b7a43,#49c98a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1180px;margin:auto;padding:20px 16px 56px}
+h1,h2,h3{font-family:Archivo,sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,5vw,46px)}h2{font-size:23px;margin-bottom:6px}h3{font-size:17px;color:var(--soft);margin-bottom:8px}
+p{margin:8px 0;max-width:68ch}
+header{margin-bottom:14px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+button{font:inherit;font-weight:700;color:inherit;min-height:44px;padding:9px 16px;border-radius:10px;border:2px solid var(--ink);background:none;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+.tabs button[aria-current=true],.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cols{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:800px){.cols{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start}}
+.card{background:var(--paper);border-radius:16px;padding:18px;margin-bottom:16px}
+.n{font:700 14px/1.45 "IBM Plex Mono",ui-monospace,monospace;word-break:break-all;color:var(--soft)}
+.bits{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0 2px}
+.bits .g{display:flex;gap:2px;margin-right:7px}
+.bits b,.bits button{font:700 15px/1 "IBM Plex Mono",ui-monospace,monospace;width:26px;height:30px;min-height:0;padding:0;display:grid;place-items:center;border-radius:5px;border:1px solid transparent;background:var(--off);color:var(--ink)}
+.bits button{cursor:pointer}
+.bits .v{background:var(--on);color:#fff}
+.bits .lock{opacity:.55;cursor:default}
+.bits b.bad{background:var(--bad);color:#fff}
+.bits b.pad{background:none;color:var(--soft);opacity:.4}
+.lbl{font:700 13px Archivo,sans-serif;color:var(--soft);width:100%;margin-top:10px}
+.eq{font:700 17px "IBM Plex Mono",monospace;margin:10px 0 0}
+.tag{display:inline-block;font-size:14px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--off)}
+.tag.ok{background:var(--ok);color:#fff}.tag.bad{background:var(--bad);color:#fff}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0}
+th,td{text-align:left;padding:6px 6px;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--soft)}
+td.num,th.num{text-align:right;font-family:"IBM Plex Mono",monospace;font-weight:700}
+.scroll{overflow-x:auto}
+#chart{width:100%;height:230px;display:block}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.note{font-size:14px;color:var(--soft)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<header><h1>Semiprimos en bits</h1>
+<p>Un semiprimo equilibrado es el producto de dos primos del mismo tamaño. Multiplicarlos es trivial; recuperarlos a partir del producto es el problema duro. Aquí los bits son los interruptores: cada uno vale 0 o 1, y hay que encontrar la combinación cuyo producto sea exactamente N.</p>
+<div class="tabs" id="tabs" role="group" aria-label="Casos"></div></header>
+<div class="cols">
+<div>
+<div class="card"><h2 id="tt"></h2><div class="n" id="nn"></div>
+<div id="pq"></div>
+<p class="eq" id="eq"></p>
+<div id="cmp"></div>
+<div class="tools"><button id="rand">Bits al azar</button><button id="clear">Todo a 0</button><button id="solve">Buscar por fuerza bruta</button><button id="give">Ver la respuesta</button></div>
+<p class="note" id="st"></p></div>
+<div class="card"><h2>Cuánto tarda, medido aquí mismo</h2>
+<p>Esta página prueba divisores uno por uno sobre semiprimos equilibrados de verdad, de 16 a 48 bits, y cronometra cada uno en tu máquina.</p>
+<button id="run" class="main">Medir ahora</button>
+<svg id="chart" role="img" aria-label="Tiempo de búsqueda por tamaño en bits"></svg>
+<div class="scroll"><table id="tbl"></table></div></div>
+</div>
+<div>
+<div class="card"><h2>El mismo problema, en puertas lógicas</h2>
+<p>Un multiplicador binario se puede escribir como un montón de condiciones de tipo «o», igual que en el juego de las puertas. Este es el tamaño real de cada caso.</p>
+<div class="scroll"><table id="sat"></table></div>
+<p class="note">Un multiplicador de matriz, con sus sumadores completos. Fijar N añade una condición por bit.</p></div>
+<div class="card"><h2>Qué es realista esperar</h2>
+<table><tr><th>Tamaño</th><th>Situación real</th></tr>
+<tr><td class="num">10 bits</td><td>Se resuelve a mano en un rato.</td></tr>
+<tr><td class="num">100 bits</td><td>Una computadora normal lo factoriza en segundos, pero con criba de cuerpos de números, no probando bits ni con un resolvedor SAT. A mano es inabordable.</td></tr>
+<tr><td class="num">1000 bits</td><td>Fuera de alcance. El récord público es RSA-250, de 829 bits, logrado en 2020 con unos 2.700 años de cómputo de un núcleo. RSA-2048 sigue sin factorizarse.</td></tr></table>
+<p class="note">Por eso esto sostiene buena parte del cifrado que usas a diario: la seguridad de RSA depende de que nadie sepa factorizar rápido.</p></div>
+<div class="card"><h2>Por qué los bits de arriba están fijos</h2>
+<p>En un número de 500 bits, el bit más alto es 1 por definición: si fuera 0, el número tendría menos bits. Y los dos factores son impares, así que el bit más bajo también es 1. Esos cuatro bits no se tocan, y por eso un caso de 1000 bits tiene 996 bits libres, no 1000.</p></div>
+</div></div></main>
+<script>
+{
+const C=[
+ {b:10,n:"899",p:"31",q:"29",pb:5,qb:5,v:75,c:358},
+ {b:100,n:"797060587147096913032453558921",p:"842652396128173",q:"945894880035277",pb:50,qb:50,v:7500,c:41893},
+ {b:1000,n:"6028500213294996711695345164388606341567871701628206962058387024973266069365901533993547436582971167903202176229962636351555279283934457538216449508834611692515393688438274501132114913998344292004299340252848276809058903332313708298736095753534196972386995594896150208531202438610889332519260353480979",p:"2388156316666813992317238360485915527960517873082993405183773316910783106314728742144356355945800108246048423409695443735376722419886487492276636663839",q:"2524332335878694043104912614188970513593756605327643077145662080004815665893528337655175475110652468421416202108799644319106760805663357309301772421261",pb:500,qb:500,v:750000,c:4243993}];
+const $=id=>document.getElementById(id),fmt=n=>n.toLocaleString('es');
+let ci=0,P=[],Q=[],msg='',ladder=[],busy=false;
+const bin=(x,w)=>x.toString(2).padStart(w,'0');
+const val=A=>A.reduce((a,b)=>a*2n+BigInt(b),0n);
+function init(i){const c=C[i];ci=i;
+ P=Array(c.pb).fill(0);Q=Array(c.qb).fill(0);P[0]=Q[0]=1;P[c.pb-1]=Q[c.qb-1]=1;msg='';draw()}
+function row(A,set,lock){
+ let o='<div class="bits">';
+ for(let i=0;i<A.length;i++){
+  if(i%3===0)o+=(i?'</div>':'')+'<div class="g">';
+  const fix=i===0||i===A.length-1;
+  o+=set?`<button data-${set}="${i}" class="${A[i]?'v':''}${fix?' lock':''}" ${fix?'disabled':''} aria-pressed="${!!A[i]}" aria-label="bit ${A.length-i}">${A[i]}</button>`
+        :`<b class="${A[i]===2?'pad':A[i]?'v':''}${A[i]===3?' bad':''}">${A[i]===2?'·':A[i]===3?'1':A[i]}</b>`}
+ return o+'</div></div>'}
+function cmpRow(got,want){ // marca en rojo los bits que no coinciden
+ const w=want.length,g=got.padStart(w,'·');
+ let o='<div class="bits">';
+ for(let i=0;i<g.length;i++){
+  if(i%3===0)o+=(i?'</div>':'')+'<div class="g">';
+  const c=g[i]==='·'?'pad':g[i]!==want[i]?'bad':g[i]==='1'?'v':'';
+  o+=`<b class="${c}">${g[i]}</b>`}
+ return o+'</div></div>'}
+function draw(){
+ const c=C[ci],N=BigInt(c.n),p=val(P),q=val(Q),r=p*q,win=r===N;
+ $('tabs').innerHTML=C.map((x,i)=>`<button data-t="${i}" aria-current="${i===ci}">${x.b} bits</button>`).join('');
+ $('tt').textContent=`N de ${c.b} bits`;
+ $('nn').innerHTML=`N = ${c.n}<br>N en binario:`;
+ $('pq').innerHTML=`${cmpRow(bin(N,c.b),bin(N,c.b))}<div class="lbl">Factor 1 · ${c.pb} bits</div>${row(P,'p')}<div class="lbl">Factor 2 · ${c.qb} bits</div>${row(Q,'q')}<div class="lbl">Producto · se marcan en rojo los bits que no coinciden con N</div>`;
+ $('cmp').innerHTML=cmpRow(r.toString(2),bin(N,c.b));
+ $('eq').innerHTML=`${p} × ${q} = ${r.toString().length>40?r.toString().slice(0,40)+'…':r} <span class="tag ${win?'ok':'bad'}">${win?'correcto':r>N?'mayor que N':'menor que N'}</span>`;
+ const free=c.pb+c.qb-4;
+ $('st').textContent=msg||`${free} bits libres. Combinaciones posibles: 2^${free}${free<30?' = '+fmt(2**free):''}.`;
+ $('solve').disabled=busy||c.b>32;$('give').disabled=busy;
+ $('sat').innerHTML='<tr><th>Caso</th><th class="num">Variables</th><th class="num">Condiciones</th></tr>'+C.map(x=>`<tr><td>${x.b} bits</td><td class="num">${fmt(x.v)}</td><td class="num">${fmt(x.c)}</td></tr>`).join('');
+ chart()}
+function chart(){
+ const s=$('chart'),w=s.clientWidth||600,h=230,L=48,B=28;
+ if(!ladder.length){s.innerHTML=`<text x="12" y="40" fill="currentColor" opacity=".55" font-size="14">Pulsa «Medir ahora» para ver la curva.</text>`;return}
+ const lo=-4,mx=Math.max(...ladder.map(d=>Math.log10(Math.max(d.ms,1e-4))-lo)),X=d=>L+(d.b-14)/36*(w-L-14),Y=v=>h-B-(Math.log10(Math.max(v,1e-4))-lo)/mx*(h-B-16);
+ let o='';
+ for(let k=-4;k<=3;k++){const y=Y(10**k);if(y>10&&y<h-B+2)o+=`<line x1="${L}" x2="${w-6}" y1="${y}" y2="${y}" stroke="currentColor" opacity=".16"/><text x="4" y="${y+4}" font-size="11" fill="currentColor" opacity=".6">${k<0?(10**k).toFixed(-k):k<3?10**k:1}${k<3?' ms':' s'}</text>`}
+ o+=`<polyline fill="none" stroke="var(--on)" stroke-width="3" points="${ladder.map(d=>X(d)+','+Y(d.ms)).join(' ')}"/>`;
+ o+=ladder.map(d=>`<circle cx="${X(d)}" cy="${Y(d.ms)}" r="4" fill="var(--on)"/><text x="${X(d)}" y="${h-8}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".7">${d.b}</text>`).join('');
+ s.innerHTML=`<g>${o}</g>`;
+ $('tbl').innerHTML='<tr><th>Bits</th><th class="num">Divisores probados</th><th class="num">Tiempo</th></tr>'+ladder.map(d=>`<tr><td>${d.b}</td><td class="num">${fmt(d.tries)}</td><td class="num">${d.ms<0.01?d.ms.toFixed(4)+' ms':d.ms<1?d.ms.toFixed(3)+' ms':d.ms<1000?d.ms.toFixed(1)+' ms':(d.ms/1000).toFixed(2)+' s'}</td></tr>`).join('')}
+const SP={16:[251,239],20:[1021,997],24:[4093,4051],28:[16381,16349],32:[65521,65519],36:[262139,262127],40:[1048573,1048549],44:[4194301,4194287],48:[16777213,16777199]};
+function measure(i){const B=Object.keys(SP).map(Number);
+ if(i>=B.length){busy=false;msg='Cada 4 bits más, el trabajo se multiplica por 4. La curva sube recta en escala logarítmica: eso es crecimiento exponencial.';draw();return}
+ const b=B[i],[p,q]=SP[b],n=p*q;
+ let reps=Math.max(1,Math.round(2**22/(q/2))),ms=0,tries=0;
+ const t=performance.now();
+ for(let k=0;k<reps;k++){let d=3;tries=1;while(n%d){d+=2;tries++}}
+ ms=(performance.now()-t)/reps;
+ ladder.push({b,ms,tries});draw();setTimeout(()=>measure(i+1),16)}
+$('tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b&&!busy)init(+b.dataset.t)};
+$('pq').onclick=e=>{const b=e.target.closest('[data-p],[data-q]');if(!b||busy)return;
+ const A=b.dataset.p!==undefined?P:Q,i=+(b.dataset.p??b.dataset.q);A[i]^=1;msg='';draw()};
+$('rand').onclick=()=>{for(const A of[P,Q])for(let i=1;i<A.length-1;i++)A[i]=Math.random()<.5?1:0;msg='';draw()};
+$('clear').onclick=()=>{for(const A of[P,Q])for(let i=1;i<A.length-1;i++)A[i]=0;msg='';draw()};
+$('give').onclick=()=>{const c=C[ci];P=[...bin(BigInt(c.p),c.pb)].map(Number);Q=[...bin(BigInt(c.q),c.qb)].map(Number);
+ msg='Esa es la única respuesta, salvo intercambiar los dos factores.';draw()};
+$('solve').onclick=()=>{const c=C[ci],N=BigInt(c.n),t=performance.now();let d=3n,tries=1n;
+ while(N%d)
+  {d+=2n;tries++}
+ const o=N/d;P=[...bin(d>o?o:d,c.pb)].map(Number);Q=[...bin(d>o?d:o,c.qb)].map(Number);
+ msg=`Encontrado probando ${fmt(Number(tries))} divisores impares, en ${(performance.now()-t).toFixed(1)} ms.`;draw()};
+$('run').onclick=()=>{if(busy)return;busy=true;ladder=[];msg='Midiendo…';draw();measure(0)};
+const ro=new ResizeObserver(chart);ro.observe($('chart'));
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({ci,P,Q,ladder}));
+function start(d){if(d&&C[d.ci]&&d.P?.length===C[d.ci].pb){ci=d.ci;P=d.P;Q=d.Q;ladder=d.ladder||[];draw()}else init(0)}
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script></body></html>
