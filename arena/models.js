@@ -78,6 +78,24 @@ const Models = (() => {
       g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.material.roughness = .72; o.material.metalness = 0; } });
     }));
   }
+  // Une en una sola pieza lo que comparte material: se ve igual y se dibuja con menos órdenes
+  function bake(g) {
+    const by = new Map(); g.updateMatrixWorld(true); const inv = g.matrixWorld.clone().invert(); let ok = true;
+    g.traverse(o => { if (o.isSkinnedMesh || o.isInstancedMesh || o.isSprite || o.isPoints || o.isLight || !o.visible) ok = false; });
+    if (!ok) return g;
+    g.traverse(o => {
+      if (!o.isMesh || Array.isArray(o.material)) return; const m = o.material;
+      const k = [m.type, m.color?.getHex(), m.roughness, m.metalness, m.map?.uuid, m.normalMap?.uuid, m.emissive?.getHex(), m.emissiveIntensity, m.side, m.flatShading, m.transparent, m.opacity, m.vertexColors, o.castShadow, o.receiveShadow].join();
+      by.has(k) ? by.get(k).push(o) : by.set(k, [o]);
+    });
+    for (const list of by.values()) {
+      if (list.length < 2) continue;
+      const q = THREE.mergeGeometries(list.map(o => { const a = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), b = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'uv']) if (a.attributes[n]) b.setAttribute(n, a.attributes[n]); const mx = inv.clone().multiply(o.matrixWorld); b.applyMatrix4(mx); if (mx.determinant() < 0) { for (const n in b.attributes) { const t = b.attributes[n], s = t.itemSize; for (let i = 0; i < t.count; i += 3) for (let c = 0; c < s; c++) { const u = t.array[(i + 1) * s + c]; t.array[(i + 1) * s + c] = t.array[(i + 2) * s + c]; t.array[(i + 2) * s + c] = u; } } } return b; }));
+      if (!q) continue;
+      const o = new Mesh(q, list[0].material); o.castShadow = list[0].castShadow; o.receiveShadow = list[0].receiveShadow; list.forEach(x => x.parent.remove(x)); g.add(o);
+    }
+    return g;
+  }
   const kit = (f, s) => { const o = lib[f].scene.clone(); o.scale.setScalar(s); return group(o); };
   const things = {
     botella: () => kit('botella', 1.05), silla: () => kit('silla', 1.12), barril: () => kit('barril', 1.12), refri: () => kit('refri', .84),
@@ -90,7 +108,7 @@ const Models = (() => {
       const wood = mat(0x7b4021, .45), g = group(box(1.32, .98, .85, wood, 0, .62, 0, .09), box(.94, .76, .08, mat(0xd8c7a4, .5), -.13, .62, .41, .04), box(.8, .62, .08, mat(0x0c1a22, .12, 0, { emissive: 0x3fb7c9, emissiveIntensity: .55 }), -.13, .62, .43, .04), box(.22, .32, .04, M.dark, .48, .45, .42));
       for (const y of [.88, .72]) { const k = mesh(new THREE.CylinderGeometry(.06, .07, .08, 14), M.gold, .48, y, .44); k.rotation.x = Math.PI / 2; g.add(k); }
       for (const q of [-1, 1]) { const a = mesh(new THREE.CylinderGeometry(.014, .02, .66, 6), M.iron, q * .19, 1.38, 0); a.rotation.z = -q * .55; g.add(a, mesh(new THREE.SphereGeometry(.035, 8, 6), M.iron, q * .365, 1.66, 0)); for (const z of [-.3, .3]) g.add(box(.09, .18, .09, M.wood, q * .52, .09, z)); }
-      return g;
+      return bake(g);
     },
   };
 
@@ -100,7 +118,7 @@ const Models = (() => {
     const dome = mesh(new THREE.SphereGeometry(.47, 24, 14, 0, 6.2832, 0, 1.62), m); dome.scale.set(1, .95, 1.02);
     const brim = mesh(new THREE.TorusGeometry(.465, .035, 8, 28), m, 0, 0, 0); brim.rotation.x = Math.PI / 2;
     const neck = mesh(new THREE.CylinderGeometry(.47, .58, .2, 20, 1, true, Math.PI / 2, Math.PI), m, 0, -.1, -.01);
-    g.add(dome, brim, neck, plume(color)); g.position.set(0, .47, 0); return g;
+    g.add(dome, brim, neck, plume(color)); bake(g); g.position.set(0, .47, 0); return g;
   }
   function plume(color) {
     const s = new THREE.Shape(); for (let i = 0; i <= 14; i++) { const a = .25 + i / 14 * 2.75, r = .66 + (i % 2 ? .03 : 0); s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
@@ -231,7 +249,7 @@ const Models = (() => {
     const posts2 = [];
     for (const q of Sim.PILLARS) {
       const c = group(pillar(.66, 3, 0, .2, 0), box(1.75, .24, 1.75, tiled(stone, .6, .1), 0, .12, 0, .03), box(1.7, .2, 1.7, M.marble, 0, 3.28, 0, .03), lathe([[0, 0], [.2, 0], [.14, .12], [.5, .36], [.56, .46], [.46, .44], [0, .3]], M.bronze, 20)); c.children[3].position.y = 3.38;
-      const band = mesh(new THREE.TorusGeometry(.67, .05, 8, 28), M.gold, 0, 2.45, 0); band.rotation.x = Math.PI / 2; c.add(band); c.position.set(q.x, 0, q.z); scene.add(c); fire.add(q.x, 3.2, q.z, 1); c.scale.setScalar(.85); const own = new Map(); c.traverse(o => { if (o.isMesh) { if (!own.has(o.material)) own.set(o.material, o.material.clone()); o.material = own.get(o.material); } }); posts2.push({ q, m: [...own.values()], v: 1 });
+      const band = mesh(new THREE.TorusGeometry(.67, .05, 8, 28), M.gold, 0, 2.45, 0); band.rotation.x = Math.PI / 2; c.add(band); c.position.set(q.x, 0, q.z); scene.add(c); fire.add(q.x, 3.2, q.z, 1); c.scale.setScalar(.85); const own = new Map(); c.traverse(o => { if (o.isMesh) { if (!own.has(o.material)) own.set(o.material, o.material.clone()); o.material = own.get(o.material); } }); posts2.push({ q, g: c, m: [...own.values()], v: 1 });
     }
 
     // Piedras sueltas
@@ -242,22 +260,28 @@ const Models = (() => {
     const tunic = new THREE.LatheGeometry([[.27, 0], [.25, .3], [.2, .55], [.1, .66], [0, .68]].map(q => new V2(...q)), 9);
     const ball = new THREE.IcosahedronGeometry(.17, 1); ball.translate(0, .82, 0); const hair = new THREE.SphereGeometry(.185, 8, 4, 0, 7, 0, 1.5); hair.rotateX(-.35); hair.translate(0, .85, -.01);
     const arm = q => { const g = new THREE.CylinderGeometry(.045, .055, .48, 5); g.translate(0, .24, 0); g.rotateZ(-q * .45); g.translate(q * .2, .52, 0); return g.toNonIndexed(); };
-    const N = 640, who = [], soft = () => mat(0xffffff, 1), sets = [[tunic, [0xf4e8d0, 0xb3262e, 0xe2a63a, 0x3f7f8c, 0xf4e8d0, 0xc9713a, 0x7d4a86, 0xdfcfae]], [THREE.mergeGeometries([ball, arm(1), arm(-1)]), [0xe3ab7e, 0xc48a5e, 0x8d5a3a, 0xd59b6e]], [hair, [0x2a1a12, 0x4c2f1c, 0x6e4a2a, 0x8a8178]]].map(([g, c]) => [new THREE.InstancedMesh(g, soft(), N), c]);
+    const N = 640, SEC = 16, who = [], soft = () => mat(0xffffff, 1), sets = [[tunic, [0xf4e8d0, 0xb3262e, 0xe2a63a, 0x3f7f8c, 0xf4e8d0, 0xc9713a, 0x7d4a86, 0xdfcfae]], [THREE.mergeGeometries([ball, arm(1), arm(-1)]), [0xe3ab7e, 0xc48a5e, 0x8d5a3a, 0xd59b6e]], [hair, [0x2a1a12, 0x4c2f1c, 0x6e4a2a, 0x8a8178]]].map(([g, c]) => { const m = soft(); return [Array.from({ length: SEC }, () => { const o = new THREE.InstancedMesh(g, m, N / SEC); o.boundingSphere = new THREE.Sphere(); return o; }), c]; });
     const C = new THREE.Color(); for (let i = 0; i < N; i++) {
-      let row, a; do { row = rand() * 7 | 0; a = rand() * Math.PI * 2; } while ((row < 4 && Math.abs(Math.atan2(Math.cos(a), -Math.sin(a))) < .19) || Math.abs(((a + Math.PI * 8) % (Math.PI / 4)) - Math.PI / 8) < .036);
-      const r = R + 1.62 + row * 1.1; who.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, y: 2.9 + row * .8, a: -a - Math.PI / 2, p: rand() * 7, s: .92 + rand() * .25 }); for (const [o, c] of sets) o.setColorAt(i, C.setHex(c[rand() * c.length | 0]).multiplyScalar(.8 + rand() * .3));
+      let row, a; do { row = rand() * 7 | 0; a = ((i / (N / SEC) | 0) + rand()) / SEC * Math.PI * 2; } while ((row < 4 && Math.abs(Math.atan2(Math.cos(a), -Math.sin(a))) < .19) || Math.abs(((a + Math.PI * 8) % (Math.PI / 4)) - Math.PI / 8) < .036);
+      const r = R + 1.62 + row * 1.1; who.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, y: 2.9 + row * .8, a: -a - Math.PI / 2, p: rand() * 7, s: .92 + rand() * .25 }); for (const [o, c] of sets) o[i / (N / SEC) | 0].setColorAt(i % (N / SEC), C.setHex(c[rand() * c.length | 0]).multiplyScalar(.8 + rand() * .3));
     }
-    for (const [o] of sets) { o.frustumCulled = false; o.receiveShadow = false; scene.add(o); }
+    // El público va por sectores: el que no se ve no se anima ni se dibuja
+    const PER = N / SEC, seen = Array(SEC).fill(true);
+    for (const [l] of sets) l.forEach((o, n) => { const a = (n + .5) / SEC * Math.PI * 2; o.boundingSphere.set(new V3(Math.cos(a) * (R + 5), 5.5, Math.sin(a) * (R + 5)), 7.5); o.castShadow = o.receiveShadow = false; o.onBeforeRender = () => { seen[n] = true; }; scene.add(o); });
     const Y = new V3(0, 1, 0), P = new V3(); let half = 0;
     function tick(t, dt, joy) {
       fire.tick(t); half ^= 1; clap.setEffectiveWeight(Math.min(1, joy * 1.5)); rest.setEffectiveWeight(1 - Math.min(1, joy * 1.5)); ruler.update(dt);
-      for (let i = half; i < N; i += 2) { const v = who[i], y = v.y + Math.abs(Math.sin(t * (2.5 + joy * 5) + v.p)) * (.03 + joy * .4); m.compose(P.set(v.x, y, v.z), Q.setFromAxisAngle(Y, v.a + Math.sin(t + v.p) * .25), S.setScalar(v.s)); for (const [o] of sets) o.setMatrixAt(i, m); }
-      for (const [o] of sets) o.instanceMatrix.needsUpdate = true;
+      for (let n = 0; n < SEC; n++) {
+        if (!seen[n]) continue; seen[n] = false;
+        for (let j = half; j < PER; j += 2) { const v = who[n * PER + j], y = v.y + Math.abs(Math.sin(t * (2.5 + joy * 5) + v.p)) * (.03 + joy * .4); m.compose(P.set(v.x, y, v.z), Q.setFromAxisAngle(Y, v.a + Math.sin(t + v.p) * .25), S.setScalar(v.s)); for (const [l] of sets) l[n].setMatrixAt(j, m); }
+        for (const [l] of sets) l[n].instanceMatrix.needsUpdate = true;
+      }
     }
-    tick(0, 0, 0); tick(0, 0, 0);
+    tick(0, 0, 0); seen.fill(true); tick(0, 0, 0);
+    scene.children.filter(o => o.type === 'Group' && !posts2.some(c => c.g === o)).forEach(bake);
     // La columna que te tapa se vuelve transparente
     const clear = (p, dt) => { for (const c of posts2) { const dz = c.q.z - p.z, hide = Math.abs(c.q.x - p.x) < 1.3 && dz > 0 && dz < 4; c.v += ((hide ? .3 : 1) - c.v) * Math.min(1, dt * 10); const see = c.v < .98; for (const k of c.m) { if (k.transparent !== see) { k.transparent = see; k.needsUpdate = true; } k.opacity = see ? c.v : 1; } } };
-    return { tick, clear, thin: () => { for (const [o] of sets) o.count = N >> 1; } }; // menos público si el aparato va justo
+    return { tick, clear, thin: () => { for (const [l] of sets) for (const o of l) o.count = PER >> 1; } }; // menos público si el aparato va justo
   }
 
   // Cielo cálido, que además ilumina metales y mármol

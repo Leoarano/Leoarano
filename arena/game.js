@@ -16,14 +16,14 @@ $('types').innerHTML = T.map(t => `<li>${t.name}<b>${t.dmg}</b></li>`).join('');
 
 // ---------- Escena ----------
 const ren = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
-let ratio = Math.min(devicePixelRatio || 1, 1.75);
-ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFSoftShadowMap; ren.toneMapping = THREE.ACESFilmicToneMapping; ren.toneMappingExposure = 1.02;
+let ratio = Math.min(devicePixelRatio || 1, 1.5);
+ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFShadowMap; ren.shadowMap.autoUpdate = false; ren.toneMapping = THREE.ACESFilmicToneMapping; ren.toneMappingExposure = 1.02;
 const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0xe9bd84, 42, 120);
 const cam = new THREE.PerspectiveCamera(40, 1, .5, 180);
 Models.sky(scene, ren);
 scene.add(new THREE.HemisphereLight(0xcfe6ff, 0xb87a45, .55));
 const sun = new THREE.DirectionalLight(0xffdfae, 3.3); sun.position.set(-13, 19, 6); sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 3, far: 50 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .03;
+sun.shadow.mapSize.set(1536, 1536); Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 3, far: 50 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .03;
 scene.add(sun, sun.target);
 let world;
 
@@ -84,8 +84,7 @@ addEventListener('contextmenu', e => e.preventDefault());
 
 // En el centro te quedas quieto; hacia donde la muevas, caminas. Las dos manos abren el escudo
 function walk() {
-  const h = Hand.state, l = Math.hypot(h.x, h.z), out = { x: 0, z: 0, shield: h.two }; if (l < .02) return out;
-  const k = (.45 + .55 * Math.min(1, l)) / l, d = Sim.steer(sim.f[ME], h.x * k, h.z * k); out.x = d.x; out.z = d.z; return out;
+  const h = Hand.state, d = Sim.steer(sim.f[ME], h.x, h.z); return { x: d.x, z: d.z, shield: h.two };
 }
 // Al terminar, un puño sostenido un segundo empieza otra partida sin tocar el celular
 let grip0 = 0;
@@ -218,11 +217,11 @@ function draw(t, dt, wait) {
     halos[i].visible = f.hold >= 0 && g.visible;
   });
   sim.o.forEach((o, i) => {
-    const g = stuff[i], inner = g.children[0], ty = T[o.k]; g.visible = o.st !== 'gone';
+    const g = stuff[i], inner = g.children[0], ty = T[o.k]; g.visible = o.st !== 'gone' && Math.abs(o.x - eye.x) < away * 1.1 && o.z > eye.z - away * 2.4;
     if (o.st === 'held') { // flota a un costado, sostenido por la Fuerza
       const f = sim.f[o.by], q = men[o.by].rotation.y, fx = Math.sin(q), fz = Math.cos(q), far = .8 + ty.r * .4, k = 1 - Math.exp(-(15 - ty.dmg * .07) * dt);
       v3.set(f.x + fx * far, 2.05 + ty.r * .1 + Math.sin(t * 3 + i) * .09, f.z + fz * far); g.position.lerp(v3, k); g.rotation.y += dt * 1.1; inner.rotation.x += (Math.sin(t * 2 + i) * .18 - inner.rotation.x) * k;
-      const h = halos[o.by], s = (1.5 + ty.r * 2.2) * (1 + Math.sin(t * 6) * .04); h.position.copy(g.position); h.position.y += ty.r * 1.1; h.scale.set(s, s, 1); g.visible = men[o.by].visible;
+      const h = halos[o.by], s = (1.5 + ty.r * 2.2) * (1 + Math.sin(t * 6) * .04); h.position.copy(g.position); h.position.y += ty.r * 1.1; h.scale.set(s, s, 1); g.visible &&= men[o.by].visible;
       if (Math.random() < dt * 14) { burst(g.position.x, g.position.y + ty.r, g.position.z, 0x8fd2ff, 1, .8); }
     } else if (o.st === 'fly') { g.position.lerp(v3.set(o.x, o.y, o.z), 1 - Math.exp(-30 * dt)); inner.rotation.x += dt * (5 + ty.v * .5); g.rotation.y = Math.atan2(o.vx, o.vz); }
     else { g.position.set(o.x, o.y, o.z); inner.rotation.x = Math.atan2(Math.sin(inner.rotation.x), Math.cos(inner.rotation.x)) * Math.exp(-18 * dt); }
@@ -288,12 +287,16 @@ function draw(t, dt, wait) {
   }
 }
 
-let last = 0, slow = 0, frames = 0;
+let last = 0, slow = 0, frames = 0, pace = 1 / 60, odd = false, level = 0;
+const STEPS = [() => { ratio = Math.min(ratio, 1.25); size(); world.thin(); }, () => { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; }, () => { ratio = Math.min(ratio, 1); size(); }, () => { sun.castShadow = false; }, () => { ratio = Math.min(ratio, .8); size(); }];
 function frame(ms) {
   requestAnimationFrame(frame);
-  const raw = (ms - last) / 1000; last = ms; const dt = Math.min(.05, Math.max(.001, raw));
-  // Si el celular va lento, baja la calidad antes que los cuadros
-  if (raw < .2) { frames++; slow += raw; if (frames === 90) { if (slow / 90 > .024) { if (ratio > 1.3) { ratio = 1.25; size(); world.thin(); } else if (sun.shadow.mapSize.x > 1024) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } else if (ratio > 1) { ratio = 1; size(); world.thin(); } else if (sun.castShadow) sun.castShadow = false; else if (ratio > .7) { ratio = .7; size(); } } frames = slow = 0; } }
+  const raw = (ms - last) / 1000; last = ms;
+  // Ritmo parejo: los pequeños saltos entre cuadros no llegan al movimiento
+  pace += (Math.min(.05, Math.max(.004, raw)) - pace) * .12; const dt = Math.abs(raw - pace) < pace * .5 ? pace : Math.min(.05, Math.max(.001, raw));
+  // Si el celular va lento, baja la calidad antes que los cuadros, y lo recuerda para la próxima
+  if (raw < .2) { frames++; slow += raw; if (frames === 60) { if (slow / 60 > .0195 && level < STEPS.length) { STEPS[level++](); try { localStorage.setItem('coliseo-nivel', level); } catch {} } frames = slow = 0; } }
+  ren.shadowMap.needsUpdate = (odd = !odd); // la sombra se rehace un cuadro sí y uno no
   const h = Hand.poll(ms, dt), wait = h.on && !h.seen && count > 2.9;
   if (h.on) {
     $('dot').style.display = h.seen ? '' : 'none'; $('dot').style.left = h.px * 100 + '%'; $('dot').style.top = h.py * 100 + '%';
@@ -317,6 +320,7 @@ function frame(ms) {
   try { await Models.load(p => say(`Cargando el coliseo: ${Math.round(p * 100)} %`)); }
   catch (e) { console.warn(e); say('No se pudo cargar el juego. Revisa tu conexión y recarga la página.'); return; }
   world = Models.arena(scene); begin(roster(true)); $('tags').hidden = true; // detrás del menú pelean bots
+  try { const n = Math.min(STEPS.length, +localStorage.getItem('coliseo-nivel') || 0); while (level < n) STEPS[level++](); } catch {}
   say(HELP); $('play').disabled = false; ren.compile(scene, cam); requestAnimationFrame(frame);
 })();
 window.__game = { get sim() { return sim; }, info: ren.info.render };
