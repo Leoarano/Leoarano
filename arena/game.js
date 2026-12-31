@@ -128,15 +128,19 @@ function read() {
   return { x: x || stick.x, z: z || stick.z, shield: guard !== null || !!(keys.ShiftLeft || keys.ShiftRight) };
 }
 
-// Con la mano: con el puño cerrado atraes lo primero que tengas cerca; al abrirla lo lanzas
-let wasFist = false, letFly = false;
-function hand() {
+// Con la mano: cerrar atrae al instante y abrir a medias lanza. Si vas más rápido que el
+// juego, los gestos quedan en cola en vez de perderse, para poder lanzar uno tras otro
+let wasFist = false, toss = false, pull = 0, had = false;
+function hand(dt) {
   const h = Hand.state; if (!h.on || !h.seen) return false;
   const has = sim.f[ME].hold >= 0;
-  if (wasFist && !h.fist && has) letFly = true;
-  if (h.fist || !has) letFly = false;
-  wasFist = h.fist;
-  return has ? letFly : h.fist && Sim.reach(sim, ME) >= 0;
+  if (has && !had) pull = 0; // un puño, un objeto
+  had = has;
+  if (h.fist && !wasFist) pull = .3;
+  wasFist = h.fist; pull -= dt;
+  if (!has) { toss = false; return (h.fist || pull > 0) && Sim.reach(sim, ME) >= 0; }
+  if (!h.fist) toss = true;
+  return toss;
 }
 
 // ---------- Partida ----------
@@ -160,14 +164,14 @@ function score() {
 }
 const roster = all => PLAYERS.map((p, i) => ({ ...p, bot: all || !!p.bot, lvl: all ? 'medio' : pref.lvl }));
 function play() {
-  wake(); begin(roster(false)); playing = true; count = 3; act.fire = wasFist = letFly = false; lower(); shot = null; letGo(); dropAct();
+  wake(); begin(roster(false)); playing = true; count = 3; act.fire = wasFist = toss = had = false; pull = 0; lower(); shot = null; letGo(); dropAct();
   $('start').hidden = $('end').hidden = true; $('hud').hidden = false; $('tags').hidden = false;
   document.activeElement?.blur();
 }
 $('again').onclick = play;
 const noHand = () => { Hand.stop(); $('cam').hidden = true; $('game').classList.remove('mano'); };
 $('play').onclick = () => { noHand(); play(); };
-const HELP = 'Con la mano: cierra el puño para atraer un objeto y ábrela para lanzarlo. El video no sale de tu aparato.';
+const HELP = 'Con la mano: cierra el puño para atraer un objeto y ábrela a medias para lanzarlo. Repite rápido para lanzar varios. El video no sale de tu aparato.';
 $('menu').onclick = () => { noHand(); say(HELP); $('end').hidden = true; $('start').hidden = false; begin(roster(true)); $('tags').hidden = true; };
 const say = m => { $('note').textContent = m; };
 $('playhand').onclick = async () => {
@@ -245,7 +249,7 @@ function draw(t, dt, wait) {
   sim.o.forEach((o, i) => {
     const g = stuff[i], inner = g.children[0], ty = T[o.k]; g.visible = o.st !== 'gone';
     if (o.st === 'held') { // flota a un costado, sostenido por la Fuerza
-      const f = sim.f[o.by], q = men[o.by].rotation.y, fx = Math.sin(q), fz = Math.cos(q), far = .8 + ty.r * .4, k = 1 - Math.exp(-(9 - ty.dmg * .04) * dt);
+      const f = sim.f[o.by], q = men[o.by].rotation.y, fx = Math.sin(q), fz = Math.cos(q), far = .8 + ty.r * .4, k = 1 - Math.exp(-(15 - ty.dmg * .07) * dt);
       v3.set(f.x + fx * far, 2.05 + ty.r * .1 + Math.sin(t * 3 + i) * .09, f.z + fz * far); g.position.lerp(v3, k); g.rotation.y += dt * 1.1; inner.rotation.x += (Math.sin(t * 2 + i) * .18 - inner.rotation.x) * k;
       const h = halos[o.by], s = (1.5 + ty.r * 2.2) * (1 + Math.sin(t * 6) * .04); h.position.copy(g.position); h.position.y += ty.r * 1.1; h.scale.set(s, s, 1); g.visible = men[o.by].visible;
       if (Math.random() < dt * 14) { burst(g.position.x, g.position.y + ty.r, g.position.z, 0x8fd2ff, 1, .8); }
@@ -330,7 +334,7 @@ function frame(ms) {
   else if (!sim.over) {
     const n = Math.ceil(dt * 60 - .01), inp = read();
     if (act.fire) buffer = .25; else buffer -= dt; // perdona tocar un instante antes de tiempo
-    act.fire = false; const mano = hand();
+    act.fire = false; const mano = hand(dt);
     for (let i = 0; i < n; i++) {
       const before = sim.f[ME].hold;
       Sim.step(sim, [{ ...inp, act: playing && (buffer > 0 || (mano && i === 0)), ax: shot?.x, az: shot?.z }], dt / n);

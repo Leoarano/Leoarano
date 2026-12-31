@@ -4,12 +4,12 @@ const Sim = (() => {
   const R = 18, FR = 0.42, SPEED = 5.4, GRAV = 12, VY = 2, HAND = 1.7, MATCH = 120;
   // v: velocidad al volar. slow: velocidad al cargarlo. lift: segundos para alzarlo.
   const TYPES = [
-    { id: 'botella', name: 'Botella', con: 'una botella', dmg: 10, v: 22, slow: 1, lift: 0.1, r: 0.28, n: 6, back: 3 },
-    { id: 'sandia', name: 'Sandía', con: 'una sandía', dmg: 20, v: 18, slow: 0.92, lift: 0.15, r: 0.42, n: 6, back: 3 },
-    { id: 'silla', name: 'Silla', con: 'una silla', dmg: 35, v: 15, slow: 0.82, lift: 0.25, r: 0.5, n: 6, back: 4 },
-    { id: 'barril', name: 'Barril', con: 'un barril', dmg: 50, v: 12.5, slow: 0.7, lift: 0.35, r: 0.55, n: 4, back: 5 },
-    { id: 'tele', name: 'Televisor', con: 'un televisor', dmg: 60, v: 11, slow: 0.62, lift: 0.45, r: 0.6, n: 4, back: 6 },
-    { id: 'refri', name: 'Refrigerador', con: 'un refrigerador', dmg: 100, v: 9, slow: 0.42, lift: 0.7, r: 0.7, n: 2, back: 12 },
+    { id: 'botella', name: 'Botella', con: 'una botella', dmg: 10, v: 22, slow: 1, lift: 0.05, r: 0.28, n: 6, back: 3 },
+    { id: 'sandia', name: 'Sandía', con: 'una sandía', dmg: 20, v: 18, slow: 0.92, lift: 0.08, r: 0.42, n: 6, back: 3 },
+    { id: 'silla', name: 'Silla', con: 'una silla', dmg: 35, v: 15, slow: 0.82, lift: 0.14, r: 0.5, n: 6, back: 4 },
+    { id: 'barril', name: 'Barril', con: 'un barril', dmg: 50, v: 12.5, slow: 0.7, lift: 0.2, r: 0.55, n: 4, back: 5 },
+    { id: 'tele', name: 'Televisor', con: 'un televisor', dmg: 60, v: 11, slow: 0.62, lift: 0.28, r: 0.6, n: 4, back: 6 },
+    { id: 'refri', name: 'Refrigerador', con: 'un refrigerador', dmg: 100, v: 9, slow: 0.42, lift: 0.45, r: 0.7, n: 2, back: 12 },
   ];
   // Escudo: cubre de frente mientras se mantiene. Se cansa, y si se agota te deja aturdido un momento
   const SHIELD = { arc: 1.25, slow: 0.4, drain: 0.22, regen: 0.3, pass: 0.25, big: 0.5, broken: 0.9 };
@@ -230,7 +230,7 @@ const Sim = (() => {
       if (inp.act && f.stun <= 0 && !(f.block && f.hold < 0)) {
         if (f.hold < 0) {
           const j = reach(s, i);
-          if (j >= 0) { const o = s.o[j]; o.st = 'held'; o.by = i; f.hold = j; f.lift = TYPES[o.k].lift + dist(f, o) * 0.05; s.ev.push({ e: 'grab', i, k: o.k }); }
+          if (j >= 0) { const o = s.o[j]; o.st = 'held'; o.by = i; f.hold = j; f.lift = TYPES[o.k].lift + dist(f, o) * 0.03; s.ev.push({ e: 'grab', i, k: o.k }); }
         } else if (f.lift <= 0) {
           const o = s.o[f.hold], T = TYPES[o.k], d = inp.raw ? { x: inp.ax, z: inp.az } : aim(s, i, inp.ax, inp.az);
           Object.assign(o, { st: 'fly', by: i, x: f.x + d.x * 0.4, z: f.z + d.z * 0.4, y: HAND, vx: d.x * T.v, vz: d.z * T.v, vy: VY, t: 0 });

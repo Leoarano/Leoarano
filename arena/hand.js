@@ -1,9 +1,21 @@
 // Control con la mano. El video se analiza en el propio aparato y no se envía a nadie.
 // Puño = `fist`.
 // El análisis va en un hilo aparte, para que el juego no se frene.
+
+// Decide puño o abierta con una sola lectura. No usa una medida fija: compara con lo más
+// cerrada (o abierta) que estuvo la mano, así basta abrirla a medias para soltar.
+function makeGrip(fist = false) {
+  let edge = fist ? 0.9 : 1.7;
+  return o => {
+    if (fist) { edge = Math.min(edge, o); if (o > Math.max(1.08, edge + 0.2)) { fist = false; edge = o; } }
+    else { edge = Math.max(edge, o); if (o < Math.min(1.3, edge - 0.25)) { fist = true; edge = o; } }
+    return fist;
+  };
+}
+
 const Hand = (() => {
   const s = { on: false, seen: false, fist: false, px: .5, py: .5 };
-  let det, video, stream, busy = false, lastT = -1, gone = 0, votes = 0;
+  let det, video, stream, busy = false, lastT = -1, gone = 0, grip;
   const DIR = 'lib/mano/', SIZE = 17590000; // bytes que se bajan, para mostrar el avance
 
   // Se ejecuta en el hilo aparte. Recibe todo ya descargado, no usa la red
@@ -14,7 +26,7 @@ const Hand = (() => {
         if (m.init) {
           self.exports = {}; self.module = { exports: self.exports }; importScripts(m.lib);
           const V = self.module.exports.HandLandmarker ? self.module.exports : self.exports;
-          const make = delegate => V.HandLandmarker.createFromOptions({ wasmLoaderPath: m.loader, wasmBinaryPath: m.wasm }, { baseOptions: { modelAssetBuffer: m.model.slice(), delegate }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 });
+          const make = delegate => V.HandLandmarker.createFromOptions({ wasmLoaderPath: m.loader, wasmBinaryPath: m.wasm }, { baseOptions: { modelAssetBuffer: m.model.slice(), delegate }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .4 });
           try { lm = await make('GPU'); } catch { lm = await make('CPU'); }
           postMessage({ ready: 1 });
         } else {
@@ -46,7 +58,7 @@ const Hand = (() => {
     if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('sin cámara'), { name: 'NotFoundError' });
     if (!stream) stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } } });
     try { video.srcObject = stream; await video.play(); await load(progress); } catch (e) { stop(); throw e; }
-    Object.assign(s, { on: true, seen: false, fist: false }); votes = 0; busy = false;
+    Object.assign(s, { on: true, seen: false, fist: false }); busy = false;
   }
   function stop() { stream?.getTracks().forEach(t => t.stop()); stream = null; if (video) video.srcObject = null; Object.assign(s, { on: false, seen: false, fist: false }); }
 
@@ -57,9 +69,7 @@ const Hand = (() => {
   function got1({ p, w, t }) {
     if (!p) { if (t - gone > 300) s.seen = false; return; }
     gone = t; const o = s.open = openness(w);
-    // Si se ve claro cambia al instante; si es dudoso espera otra lectura
-    const want = o < 1.3 ? true : o > 1.5 ? false : s.fist, clear = o < 1.05 || o > 1.62;
-    if (!s.seen || clear) { s.fist = want; votes = 0; } else if (want !== s.fist) { if (++votes >= 2) { s.fist = want; votes = 0; } } else votes = 0;
+    if (!s.seen) grip = makeGrip(o < 1.2); s.fist = grip(o);
     s.seen = true;
     // Centro de la palma, en espejo
     const c = k => (p[0][k] + p[5][k] + p[9][k] + p[17][k]) / 4; s.tx = 1 - c('x'); s.ty = c('y');
@@ -71,10 +81,11 @@ const Hand = (() => {
     if (s.tx !== undefined) { const k = 1 - Math.exp(-22 * dt); s.px += (s.tx - s.px) * k; s.py += (s.ty - s.py) * k; }
     if (!busy && video.readyState >= 2 && video.currentTime !== lastT) {
       lastT = video.currentTime; busy = true;
-      const h = 288, w = Math.round(h * video.videoWidth / video.videoHeight);
+      const h = 256, w = Math.round(h * video.videoWidth / video.videoHeight);
       createImageBitmap(video, { resizeWidth: w, resizeHeight: h }).then(img => det.postMessage({ img, t: now }, [img])).catch(() => { busy = false; });
     }
     return s;
   }
   return { start, stop, poll, state: s };
 })();
+if (typeof module !== 'undefined') module.exports = makeGrip;
