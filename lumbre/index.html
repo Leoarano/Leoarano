@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Lumbre Data Generator</title>
+<meta name="claude:search" content="Herramienta en español que convierte archivos TXT en preguntas y respuestas con reglas lingüísticas y plantillas en Python, sin inteligencia artificial. Se cargan los textos, se elige la cantidad, se revisan los resultados, se quitan duplicados y se exportan en TXT o JSONL. Banda color brasa arriba y lista blanca debajo. Generador de preguntas, cuestionarios, dataset de preguntas y respuestas.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1311);--ink:light-dark(#211614,#f6ece8);--sub:light-dark(#6d5a55,#b9a39c);
+--line:light-dark(#e9dfdb,#3a2c28);--brasa:light-dark(#c9330f,#8f2409);--hondo:light-dark(#a82808,#731b05);--acc:light-dark(#c9330f,#ff8a61);--hoja:light-dark(#fff,#241a17)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header,main{padding:clamp(24px,4vw,48px) max(16px,calc((100vw - 920px)/2))}
+header{background:var(--brasa);color:#fff}
+h1{font-size:clamp(32px,5.4vw,48px);line-height:1.05;letter-spacing:-.03em;font-weight:750;margin:0 0 8px;text-wrap:balance}
+header>p{margin:0 0 24px;max-width:56ch}
+button,input,select{font:inherit;color:inherit}
+button,select{min-height:44px;border-radius:10px;cursor:pointer}
+button{border:1px solid var(--line);background:var(--hoja);padding:0 16px;font-weight:600}
+button:hover{border-color:currentColor}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header :focus-visible,.zona:focus-within{outline:3px solid #fff;outline-offset:2px}
+.zona{display:block;position:relative;border-radius:16px;background:var(--hondo);padding:clamp(24px,5vw,44px) 20px;text-align:center;cursor:pointer}
+.zona.sobre{outline:3px solid #fff}
+.zona strong{display:block;font-size:20px}
+.zona input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.enlace{background:none;border:0;color:#fff;text-decoration:underline;text-underline-offset:3px;padding:0 4px;font-weight:500}
+#archivos{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+#archivos li{display:flex;align-items:center;background:var(--hondo);border-radius:10px;padding-left:14px;max-width:100%}
+#archivos span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#archivos button{background:none;border:0;color:#fff;font-size:20px;min-width:44px;padding:0}
+form{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:end;margin-top:20px}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+legend{padding:0;margin-bottom:6px}
+fieldset button{background:var(--hondo);border-color:transparent;color:#fff;padding:0 14px}
+fieldset button[aria-pressed=true]{background:#fff;color:#8a2006}
+fieldset input{width:112px;min-height:44px;border-radius:10px;border:0;background:#fff;color:#211614;padding:0 12px}
+.marca{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.marca input{width:22px;height:22px;accent-color:#211614}
+#generar{background:#211614;color:#fff;border:0;padding:0 28px;min-height:48px;margin-left:auto}
+#estado{margin-top:20px}
+#estado p{margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px}
+progress{display:block;width:100%;height:8px;border:0;border-radius:4px;overflow:hidden;background:var(--hondo);appearance:none}
+progress::-webkit-progress-bar{background:var(--hondo)}progress::-webkit-progress-value{background:#fff}progress::-moz-progress-bar{background:#fff}
+h2{font-size:28px;line-height:1.1;letter-spacing:-.02em;margin:0 0 6px}
+main p{margin:0;color:var(--sub);max-width:70ch}
+.barra{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 4px}
+.barra select{border:1px solid var(--line);background:var(--hoja);padding:0 12px;margin-right:auto}
+#aviso{min-height:24px;margin-top:8px;color:var(--ink)}
+#lista{list-style:none;margin:0;padding:0}
+#lista li{display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:4px 20px;padding:18px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#lista b{font-weight:650;font-size:17px}
+#lista i{font-style:normal;font-size:14px;color:var(--acc);text-align:right;padding-top:2px}
+#lista span{grid-column:1}
+#mas{display:block;margin:20px auto 0}
+@media(max-width:560px){#generar{width:100%}.barra select{width:100%}.barra button{flex:1}#lista li{grid-template-columns:minmax(0,1fr)}#lista i{text-align:left;grid-row:1}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Lumbre Data Generator</h1>
+  <p>Convierte archivos TXT en español en preguntas y respuestas, con reglas de lenguaje y sin inteligencia artificial. Tus textos no salen de este dispositivo.</p>
+  <label class="zona" id="zona">
+    <strong>Elige o arrastra tus archivos TXT</strong>
+    Puedes cargar varios a la vez
+    <input type="file" id="entrada" accept=".txt,text/plain" multiple>
+  </label>
+  <ul id="archivos" aria-label="Archivos cargados"></ul>
+  <button type="button" class="enlace" id="ejemplo">Probar con un texto de ejemplo</button>
+  <form id="opciones" novalidate>
+    <fieldset>
+      <legend>Cantidad de preguntas</legend>
+      <button type="button" data-n="25">25</button><button type="button" data-n="100">100</button><button type="button" data-n="500">500</button><button type="button" data-n="5000">5000</button>
+      <input type="number" id="cantidad" min="1" max="50000" value="100" inputmode="numeric" aria-label="Otra cantidad, hasta 50000">
+    </fieldset>
+    <label class="marca"><input type="checkbox" id="unicas" checked> Eliminar duplicados</label>
+    <button id="generar" disabled>Generar</button>
+  </form>
+  <div id="estado" role="status" hidden>
+    <p><span id="etapa"></span><button type="button" class="enlace" id="cancelar">Cancelar</button></p>
+    <progress id="avance" max="1" value="0" aria-label="Avance"></progress>
+  </div>
+</header>
+<main>
+  <section id="vacio"><h2>Aquí verás las preguntas</h2><p>Funciona mejor con textos informativos: apuntes, artículos, manuales o libros de historia y ciencias.</p></section>
+  <section id="resultados" hidden>
+    <h2 id="titular" tabindex="-1"></h2>
+    <p id="resumen"></p>
+    <div class="barra">
+      <select id="tipo" aria-label="Filtrar por tipo"></select>
+      <button type="button" id="limpiar" hidden></button>
+      <button type="button" id="copiar">Copiar</button>
+      <button type="button" id="txt">Exportar TXT</button>
+      <button type="button" id="jsonl">Exportar JSONL</button>
+    </div>
+    <p id="aviso" role="status"></p>
+    <ol id="lista"></ol>
+    <button type="button" id="mas"></button>
+  </section>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id), PAGINA = 50, MAX = 50000;
+const TIPOS = {definicion:'Definición',persona:'Quién',fecha:'Cuándo',lugar:'Dónde',cantidad:'Cuántos',causa:'Por qué',dato:'Dato',completar:'Completar'};
+const num = n => n.toLocaleString('es');
+const peso = b => b < 1e6 ? `${num(Math.max(1, Math.round(b / 1e3)))} KB` : `${num(Math.round(b / 1e5) / 10)} MB`;
+let archivos = [], filas = [], vistas = 0, ocupado = false, python = 'cargando', carga = 0, pedidos = new Map(), idPedido = 0;
+
+// ---- preferencias recordadas
+try {
+  const p = JSON.parse(localStorage.getItem('lumbre') || '{}');
+  if (p.n >= 1 && p.n <= MAX) $('cantidad').value = p.n;
+  if (typeof p.u === 'boolean') $('unicas').checked = p.u;
+} catch {}
+const recordar = () => { try { localStorage.setItem('lumbre', JSON.stringify({ n: cantidad(), u: $('unicas').checked })); } catch {} };
+const cantidad = () => Math.min(MAX, Math.max(1, Math.round(+$('cantidad').value) || 100));
+function marcar() {
+  for (const b of document.querySelectorAll('[data-n]')) b.setAttribute('aria-pressed', b.dataset.n === $('cantidad').value);
+}
+
+// ---- archivos
+function anadir(lista) {
+  if (ocupado) return;
+  const nuevos = [...lista], malos = nuevos.filter(a => !/\.txt$/i.test(a.name));
+  for (const a of nuevos) if (!malos.includes(a) && !archivos.some(b => b.name === a.name && b.size === a.size)) archivos.push(a);
+  pintarArchivos();
+  if (malos.length) etapa(`Solo se admiten archivos .txt. Se omitió: ${malos.map(a => a.name).join(', ')}`);
+  else if (!ocupado) etapa('');
+}
+function pintarArchivos() {
+  $('archivos').replaceChildren(...archivos.map((a, i) => {
+    const li = document.createElement('li'), s = document.createElement('span'), b = document.createElement('button');
+    s.textContent = `${a.name} (${peso(a.size)})`;
+    b.type = 'button'; b.textContent = '×'; b.disabled = ocupado; b.setAttribute('aria-label', `Quitar ${a.name}`);
+    b.onclick = () => { archivos.splice(i, 1); pintarArchivos(); };
+    li.append(s, b); return li;
+  }));
+  $('ejemplo').hidden = archivos.length > 0;
+  $('generar').disabled = ocupado || !archivos.length || python === 'fallo';
+}
+function etapa(texto, avance = null) {
+  $('estado').hidden = !texto; $('etapa').textContent = texto;
+  $('avance').hidden = avance === null; $('avance').value = avance ?? 0;
+  $('cancelar').hidden = !ocupado;
+}
+function ocupar(si) { ocupado = si; $('entrada').disabled = si; pintarArchivos(); }
+
+// ---- Python en segundo plano
+const w = new Worker('trabajador.js');
+const textoCarga = () => etapa(`Preparando Python, solo al abrir la página: ${Math.round(carga * 100)} %`, carga);
+const fallar = m => {
+  python = 'fallo'; ocupar(false);
+  etapa(`No se pudo iniciar Python en este navegador. Recarga la página o prueba con Chrome, Edge o Firefox actualizado. (${m})`);
+};
+w.onerror = e => { e.preventDefault(); if (python === 'cargando') fallar(e.message || 'no se cargó el proceso'); };
+w.onmessage = ({ data: d }) => {
+  if (d.t === 'carga') { carga = Math.max(carga, d.p); if (ocupado && python === 'cargando') textoCarga(); }
+  if (d.t === 'listo') { python = 'listo'; if (ocupado) etapa('Analizando el texto…', 0); }
+  if (d.t === 'fallo') fallar(d.m);
+  if (d.t === 'avance' && ocupado) etapa(`Analizando: ${Math.round(d.p * 100)} %, ${num(d.encontradas)} preguntas posibles`, d.p);
+  if (d.t === 'cancelado') { ocupar(false); etapa('Cancelado. Puedes volver a generar cuando quieras.'); }
+  if (d.t === 'hecho') { ocupar(false); etapa(''); mostrar(d); }
+  if (d.t === 'limpio') {
+    const q = filas.length - d.filas.length; filas = d.filas;
+    $('limpiar').hidden = true; titular(); filtros(); pintar(); $('aviso').textContent = `Se eliminaron ${num(q)} duplicados.`;
+  }
+  if (d.t === 'texto') { pedidos.get(d.id)?.[0](d.texto); pedidos.delete(d.id); }
+  if (d.t === 'error') {
+    if (pedidos.has(d.id)) { pedidos.get(d.id)[1](new Error(d.m)); pedidos.delete(d.id); }
+    else { ocupar(false); etapa(`No se pudo terminar: ${d.m}`); }
+  }
+};
+
+// ---- resultados
+const visibles = () => $('tipo').value ? filas.filter(f => f.tipo === $('tipo').value) : filas;
+const titular = () => $('titular').textContent = filas.length === 1 ? '1 pregunta' : `${num(filas.length)} preguntas`;
+function filtros() {
+  const antes = $('tipo').value, n = {};
+  for (const f of filas) n[f.tipo] = (n[f.tipo] || 0) + 1;
+  $('tipo').replaceChildren(new Option(`Todos los tipos (${num(filas.length)})`, ''),
+    ...Object.keys(TIPOS).filter(t => n[t]).map(t => new Option(`${TIPOS[t]} (${num(n[t])})`, t)));
+  $('tipo').value = n[antes] ? antes : '';
+}
+function mostrar(r) {
+  filas = r.filas; $('tipo').value = '';
+  $('vacio').hidden = true; $('resultados').hidden = false;
+  titular();
+  const partes = [`${num(r.palabras)} palabras analizadas en ${r.segundos < 1 ? 'menos de 1' : num(Math.round(r.segundos))} s.`];
+  if (r.duplicadas) partes.push(r.duplicadas === 1 ? 'Se eliminó 1 duplicado.' : `Se eliminaron ${num(r.duplicadas)} duplicados.`);
+  if (!r.parece_espanol) partes.push('El texto no parece estar en español; las reglas solo cubren ese idioma.');
+  if (!filas.length) partes.push('No se encontraron oraciones aprovechables: hacen falta frases completas terminadas en punto.');
+  else if (filas.length < cantidad()) partes.push(`El texto no da para las ${num(cantidad())} que pediste.`);
+  $('resumen').textContent = partes.join(' ');
+  $('limpiar').hidden = !r.repetidas; $('limpiar').textContent = `Eliminar ${num(r.repetidas)} ${r.repetidas === 1 ? 'duplicado' : 'duplicados'}`;
+  for (const i of ['copiar', 'txt', 'jsonl', 'tipo']) $(i).disabled = !filas.length;
+  $('aviso').textContent = '';
+  filtros(); pintar();
+  $('titular').focus({ preventScroll: true });
+  $('resultados').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+}
+function pintar() { $('lista').replaceChildren(); vistas = 0; mas(); }
+function mas() {
+  const v = visibles(), trozo = document.createDocumentFragment();
+  for (const f of v.slice(vistas, vistas + PAGINA)) {
+    const li = document.createElement('li'), p = document.createElement('b'), t = document.createElement('i'), r = document.createElement('span');
+    p.textContent = f.pregunta; t.textContent = TIPOS[f.tipo]; r.textContent = f.respuesta; li.title = f.contexto;
+    li.append(p, t, r); trozo.append(li);
+  }
+  $('lista').append(trozo); vistas = Math.min(v.length, vistas + PAGINA);
+  $('mas').hidden = vistas >= v.length; $('mas').textContent = `Mostrar más (${num(v.length - vistas)} restantes)`;
+}
+
+// ---- exportar
+let descargas = null;
+Promise.resolve(window.claude?.use?.('downloads')).then(d => descargas = d).catch(() => {});
+const pedirTexto = formato => new Promise((ok, mal) => {
+  pedidos.set(++idPedido, [ok, mal]); w.postMessage({ t: 'exportar', formato, tipo: $('tipo').value, id: idPedido });
+});
+async function exportar(formato) {
+  const aviso = $('aviso'); aviso.textContent = 'Preparando el archivo…';
+  try {
+    const texto = await pedirTexto(formato), nombre = `lumbre-preguntas.${formato}`;
+    if (descargas) {
+      const guardar = filename => descargas.save({ filename, data: new Blob([texto]) });
+      try { await guardar(nombre); aviso.textContent = `Guardado: ${nombre}`; }
+      catch (e) {
+        if (e?.code !== 'rejected_extension') throw e;
+        await guardar(nombre + '.txt'); // Claude aún no admite la extensión .jsonl
+        aviso.textContent = `Guardado como ${nombre}.txt. El contenido es JSONL; quita «.txt» del nombre si tu programa lo necesita.`;
+      }
+    } else if (!window.claude) {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto])); a.download = nombre; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000); aviso.textContent = `Guardado: ${nombre}`;
+    } else aviso.textContent = 'Aquí no se pueden guardar archivos. Usa «Copiar» y pega el texto en un archivo.';
+  } catch (e) {
+    aviso.textContent = e?.code === 'declined' ? 'No se guardó el archivo.' : `No se pudo guardar. Usa «Copiar». (${e?.code || e?.message || e})`;
+  }
+}
+
+// ---- eventos
+$('entrada').onchange = e => { anadir(e.target.files); e.target.value = ''; };
+const zona = $('zona');
+addEventListener('dragover', e => { e.preventDefault(); zona.classList.add('sobre'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) zona.classList.remove('sobre'); });
+addEventListener('drop', e => { e.preventDefault(); zona.classList.remove('sobre'); anadir(e.dataTransfer.files); });
+$('ejemplo').onclick = async () => {
+  try {
+    const r = await fetch('ejemplo.txt'); if (!r.ok) throw 0;
+    anadir([new File([await r.blob()], 'ejemplo.txt')]); $('opciones').requestSubmit();
+  } catch { etapa('No se pudo abrir el ejemplo.'); }
+};
+document.querySelector('fieldset').onclick = e => { if (e.target.dataset.n) { $('cantidad').value = e.target.dataset.n; marcar(); recordar(); } };
+$('cantidad').oninput = marcar;
+$('cantidad').onchange = () => { $('cantidad').value = cantidad(); marcar(); recordar(); };
+$('unicas').onchange = recordar;
+$('opciones').onsubmit = e => {
+  e.preventDefault(); if (ocupado || !archivos.length || python === 'fallo') return;
+  $('cantidad').value = cantidad(); marcar(); recordar(); ocupar(true);
+  python === 'listo' ? etapa('Analizando el texto…', 0) : textoCarga();
+  w.postMessage({ t: 'generar', archivos, cantidad: cantidad(), unicas: $('unicas').checked });
+};
+$('cancelar').onclick = () => { w.postMessage({ t: 'cancelar' }); etapa('Cancelando…'); };
+$('tipo').onchange = pintar;
+$('mas').onclick = mas;
+$('limpiar').onclick = () => w.postMessage({ t: 'limpiar' });
+$('txt').onclick = () => exportar('txt');
+$('jsonl').onclick = () => exportar('jsonl');
+$('copiar').onclick = async () => {
+  try { await navigator.clipboard.writeText(await pedirTexto('txt')); $('aviso').textContent = 'Copiado.'; }
+  catch { $('aviso').textContent = 'El navegador no permitió copiar.'; }
+};
+marcar(); pintarArchivos();
+}
+</script>
+</body>
+</html>
