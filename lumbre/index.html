@@ -104,7 +104,7 @@ main p{margin:0;color:var(--sub);max-width:70ch}
 <script>
 {
 const $ = id => document.getElementById(id), PAGINA = 50, MAX = 50000;
-const TIPOS = {definicion:'Definición',persona:'Quién',fecha:'Cuándo',lugar:'Dónde',cantidad:'Cuántos',causa:'Por qué',dato:'Dato',completar:'Completar'};
+const TIPOS = {definicion:'Definición',persona:'Quién',fecha:'Cuándo',lugar:'Dónde',cantidad:'Cuántos',causa:'Por qué',dato:'Dato'};
 const num = n => n.toLocaleString('es');
 const peso = b => b < 1e6 ? `${num(Math.max(1, Math.round(b / 1e3)))} KB` : `${num(Math.round(b / 1e5) / 10)} MB`;
 let archivos = [], filas = [], vistas = 0, ocupado = false, python = 'cargando', carga = 0, pedidos = new Map(), idPedido = 0;
@@ -191,7 +191,7 @@ function mostrar(r) {
   const partes = [`${num(r.palabras)} palabras analizadas en ${r.segundos < 1 ? 'menos de 1' : num(Math.round(r.segundos))} s.`];
   if (r.duplicadas) partes.push(r.duplicadas === 1 ? 'Se eliminó 1 duplicado.' : `Se eliminaron ${num(r.duplicadas)} duplicados.`);
   if (!r.parece_espanol) partes.push('El texto no parece estar en español; las reglas solo cubren ese idioma.');
-  if (!filas.length) partes.push('No se encontraron oraciones aprovechables: hacen falta frases completas terminadas en punto.');
+  if (!filas.length) partes.push('No se encontraron datos que se puedan preguntar. Hacen falta frases completas, terminadas en punto, que cuenten o expliquen algo.');
   else if (filas.length < cantidad()) partes.push(`El texto no da para las ${num(cantidad())} que pediste.`);
   $('resumen').textContent = partes.join(' ');
   $('limpiar').hidden = !r.repetidas; $('limpiar').textContent = `Eliminar ${num(r.repetidas)} ${r.repetidas === 1 ? 'duplicado' : 'duplicados'}`;

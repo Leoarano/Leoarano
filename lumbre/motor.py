@@ -28,7 +28,6 @@ TIPOS = {
     "cantidad": "Cuántos",
     "causa": "Por qué",
     "dato": "Dato",
-    "completar": "Completar",
 }
 
 
@@ -372,6 +371,20 @@ LUGAR_MALO = re.compile(r"^(?:peligro|crisis|general|parte|común|realidad|torno
                         r"un |una |" + MESES.replace(" ", "|") + r"|invierno|verano|otoño|primavera|\d|paz|guerra|pleno)")
 
 
+# Pretéritos que no admiten «¿Qué <verbo> X?» porque no llevan objeto directo.
+SIN_OBJETO = NO_QUIEN | conjunto("""aumentó creció disminuyó bajó subió duró costó cayó entró salió pasó corrió
+sonó apareció desapareció aumentaron crecieron disminuyeron bajaron subieron duraron costaron cayeron entraron
+salieron pasaron corrieron aparecieron desaparecieron nacieron murieron llegaron quedaron ocurrieron sucedieron
+fueron volvieron regresaron viajaron comenzaron empezaron terminaron acabaron hubieron estuvieron parecieron
+resultaron vivieron existieron gustó gustaron faltó faltaron bastó han""")
+DECLARATIVOS = conjunto("""dijo dijeron afirmó afirmaron demostró demostraron descubrió descubrieron explicó señaló
+indicó concluyó sostuvo propuso declaró anunció aseguró reconoció comprobó creyó pensó indica indican muestra
+muestran demuestra demuestran afirma afirman sostiene sostienen dice dicen establece establecen explica señala""")
+RE_TIEMPO = re.compile(r"^(?:(?:el|la|los|las|un|una|unos|unas|este|esta) )?(?:lunes|martes|miércoles|jueves|viernes|sábado|"
+                       r"domingo|noche|mañana|tarde|día|días|semana|mes|año|años|vez|veces|\d{1,2} de|poco|siglo|horas?|minutos?)\b")
+RE_ADJETIVO = re.compile(r"^(?:(?:muy|más|menos|bastante|tan) )?[a-zñáéíóúü]{3,}(?:[oa]s?|[eln]|les|nes|tes|res|bles?)\b")
+
+
 CATEGORIAS = conjunto("""animales plantas organismos microorganismos células sustancias seres aves reptiles peces
 insectos mamíferos compuestos moléculas enfermedades estructuras regiones elementos herramientas proteínas máquinas
 programas objetos instrumentos órganos tejidos minerales rocas metales gases partículas cuerpos dispositivos
@@ -519,30 +532,41 @@ def generar(o):
         interr = "Cómo" if m.group(1) == "por" else mayus(m.group(1)) + " qué"
         sal.append(("dato", f"¿{interr} {verbo} {s}", mayus(resto) + ".", 3))
 
+    # --- reglas de apoyo, solo si ninguna anterior encajó ----------------------
+    if not sal and resto:
+        sal += apoyo(s, verbo, resto, persona)
     return sal
 
 
-RE_BLANCO = re.compile(r"\b" + ANIO + r"\b|(?<=[a-zñáéíóú,] )[" + MAY + r"][a-zñáéíóú]{3,}(?: (?:(?:de|del|de la) )?[" + MAY + r"][a-zñáéíóú]+)*|\b\d[\d.,]*\d\b")
-
-
-def completar(o):
-    if not 45 <= len(o) <= 220:
-        return None
-    pal = o.split(" ", 1)[0].lower()
-    if pal in NO_SUJETO and pal not in ("en", "durante", "desde", "con", "para", "por", "entre", "según"):
-        return None
-    m = None
-    for m in RE_BLANCO.finditer(o):
-        pass
-    if m:
-        r, punto = m.group(), 1
-    else:
-        largas = [w for w in re.findall(r"(?<= )[a-zñáéíóúü]{8,}(?=[ ,.;])", o) if not w.endswith("mente")]
-        if not largas:
-            return None
-        r, punto = max(largas, key=len), 0
-        m = re.search(r"(?<= )" + r + r"\b", o)
-    return ("completar", f"Completa la frase: «{o[:m.start()]}_____{o[m.end():]}»", mayus(r) + ".", punto)
+def apoyo(s, verbo, resto, persona):
+    pal = resto.split(" ")
+    prim, v = pal[0].lower(), verbo.split(" ")
+    if v[0] in ("no", "le", "les") or prim in ("lo", "ni", "tan"):
+        return []
+    fin = mayus(resto) + "."
+    if prim == "que" and verbo in DECLARATIVOS and len(pal) >= 4:
+        return [("dato", f"¿Qué {verbo} {s}", fin, 2)]
+    if verbo in ("se llama", "se llaman", "se llamaba", "se denomina", "se denominan"):
+        return [("dato", f"¿Cómo {verbo} {s}", fin, 3)]
+    if v[0] in ("puede", "pueden", "debe", "deben") and len(v) == 2 and re.search(r"[aei]r$", v[1]) and v[1] != "ser":
+        return [("dato", f"¿Qué {v[0]} hacer {s}", f"{mayus(v[1])} {resto}.", 2)]
+    if RE_COPULA.match(verbo) and len(pal) <= 16 and prim not in OFICIOS and prim not in NO_SUJETO \
+            and RE_ADJETIVO.match(resto):
+        return [("dato", f"¿Cómo {verbo} {s}", fin, 1)]
+    if re.match(r"^(?:llegó|llegaron|viajó|viajaron|regresó|regresaron|volvió|volvieron|emigró|emigraron|huyó|huyeron|"
+                r"se trasladó|se trasladaron|se mudó|se mudaron)$", verbo):
+        m = re.match(r"^(al?(?: (?:la|los|las))? [" + MAY + r"]\w+(?: (?:(?:de|del|de la) )?[" + MAY + r"]\w+)*)", resto)
+        if m:
+            return [("lugar", f"¿Adónde {verbo} {s}", mayus(m.group(1)) + ".", 2)]
+    pasado = RE_PRET.match(v[-1]) or v[-1] in ("hizo", "hicieron", "tuvo", "tuvieron", "produjo", "obtuvo", "dio", "dieron",
+                                               "introdujo", "puso", "trajo", "redujo", "vio")
+    if len(v) == 1 and pasado and verbo not in SIN_OBJETO and not RE_TIEMPO.match(resto) and len(pal) >= 2 and (
+            prim in ARTICULOS or prim in ("su", "sus", "varios", "varias", "muchos", "muchas", "numerosos", "numerosas")
+            or re.match(r"^[a-zñáéíóúü]{5,}[oa]s$", prim)):
+        return [("dato", f"¿Qué {verbo} {s}", fin, 2)]
+    if persona and RE_PRET.match(v[-1]) and len(pal) >= 2:
+        return [("dato", f"¿Qué {'hicieron' if v[-1].endswith('ron') else 'hizo'} {s}", f"{mayus(verbo)} {resto}.", 1)]
+    return []
 
 
 RE_BASURA = re.compile(r"https?://|www\.|\S@\S|[{}<>|=\\_#]|\.{4,}|\bISBN\b|[!?¿¡—]|\[\d+\]")
@@ -567,10 +591,6 @@ def analizar(o):
             if len(r) > 280 or len(p) > 150:
                 pts -= 1
             res.append((tipo, p, r, pts))
-    if not res:
-        c = completar(o)
-        if c:
-            res.append(c)
     return res, o
 
 
@@ -671,12 +691,10 @@ class Generador:
     def resultado(self):
         colas = {t: sorted(h) for t, h in self.monticulos.items()}
         elegidas = []
-        # Turno rotatorio entre tipos; «completar» solo rellena lo que falte.
-        for grupo in ([t for t in TIPOS if t != "completar"], ["completar"]):
-            while len(elegidas) < self.cantidad and any(colas[t] for t in grupo):
-                for t in grupo:
-                    if colas[t] and len(elegidas) < self.cantidad:
-                        elegidas.append((colas[t].pop(), t))
+        while len(elegidas) < self.cantidad and any(colas.values()):  # turno rotatorio entre tipos
+            for t in TIPOS:
+                if colas[t] and len(elegidas) < self.cantidad:
+                    elegidas.append((colas[t].pop(), t))
         elegidas.sort(key=lambda e: e[0][2])
         filas = [{"pregunta": i[3], "respuesta": i[4], "tipo": t, "contexto": i[5], "archivo": i[6]}
                  for i, t in elegidas]
