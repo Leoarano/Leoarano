@@ -264,7 +264,7 @@ def cortar_coma(s, minimo=2):
 
 def parrafos(lineas):
     """Une líneas cortadas a ancho fijo y separa títulos, viñetas y párrafos."""
-    act = ""
+    act, ultimo = "", 0  # párrafo en curso y largo de su última línea
     for cruda in lineas:
         linea = cruda.strip()
         if not linea:
@@ -276,11 +276,11 @@ def parrafos(lineas):
         if vineta and not re.match(r"[—–]\S", linea):
             if act:
                 yield act
-            act = linea[vineta.end():]
+            act, ultimo = linea[vineta.end():], len(linea)
             continue
         if act:
             if act.endswith("-") and linea[0].islower() and len(act) > 1 and act[-2].isalpha():
-                act = act[:-1] + linea
+                act, ultimo = act[:-1] + linea, len(linea)
                 continue
             cerrada = act[-1] in ".!?…:"
             if linea[0].islower() or (not cerrada and ultimo >= 55) or (cerrada and ultimo >= 55 and len(linea) >= 30):
