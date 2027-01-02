@@ -104,7 +104,7 @@ main p{margin:0;color:var(--sub);max-width:70ch}
 <script>
 {
 const $ = id => document.getElementById(id), PAGINA = 50, MAX = 50000;
-const TIPOS = {definicion:'Definición',persona:'Quién',fecha:'Cuándo',lugar:'Dónde',cantidad:'Cuántos',causa:'Por qué',dato:'Dato'};
+let TIPOS = {}; // los envía motor.py
 const num = n => n.toLocaleString('es');
 const peso = b => b < 1e6 ? `${num(Math.max(1, Math.round(b / 1e3)))} KB` : `${num(Math.round(b / 1e5) / 10)} MB`;
 let archivos = [], filas = [], vistas = 0, ocupado = false, python = 'cargando', carga = 0, pedidos = new Map(), idPedido = 0;
@@ -185,7 +185,7 @@ function filtros() {
   $('tipo').value = n[antes] ? antes : '';
 }
 function mostrar(r) {
-  filas = r.filas; $('tipo').value = '';
+  filas = r.filas; TIPOS = r.tipos; $('tipo').value = '';
   $('vacio').hidden = true; $('resultados').hidden = false;
   titular();
   const partes = [`${num(r.palabras)} palabras analizadas en ${r.segundos < 1 ? 'menos de 1' : num(Math.round(r.segundos))} s.`];

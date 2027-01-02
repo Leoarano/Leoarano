@@ -2,7 +2,7 @@
 
 Página que convierte archivos TXT en español en preguntas y respuestas con reglas lingüísticas y plantillas en Python. No usa inteligencia artificial ni APIs, y los textos se procesan en el propio navegador.
 
-- `motor.py`: análisis y plantillas (solo biblioteca estándar).
+- `motor.py`: análisis y plantillas (solo biblioteca estándar). Los tipos de pregunta están en `TIPOS`.
 - `trabajador.js`: ejecuta `motor.py` con Pyodide en segundo plano.
 - `index.html`: interfaz.
 - `preparar.py`: descarga Pyodide en `python/` (unos 12 MB, fuera de git).

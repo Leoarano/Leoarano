@@ -15,18 +15,49 @@ import json
 import re
 import unicodedata
 from hashlib import blake2b
+from zlib import crc32
 
 MAXIMO = 50_000          # tope de preguntas por generación
 BLOQUE = 256 * 1024      # bytes que se analizan de una vez
 MAX_PARRAFO = 200_000    # corta "párrafos" gigantes sin saltos de línea
 
 TIPOS = {
-    "definicion": "Definición",
+    "definicion": "Qué es",
+    "abierta": "Abierta",
+    "curiosidad": "Curiosidad",
+    "explicacion": "Explicación",
     "persona": "Quién",
     "fecha": "Cuándo",
     "lugar": "Dónde",
-    "cantidad": "Cuántos",
     "causa": "Por qué",
+    "modo": "Cómo se hace",
+    "descripcion": "Cómo es",
+    "finalidad": "Para qué",
+    "consecuencia": "Consecuencias",
+    "hipotesis": "Qué pasa si",
+    "situacion": "Qué pasa cuando",
+    "secuencia": "Antes y después",
+    "acontecimiento": "Qué ocurrió",
+    "accion": "Qué hizo",
+    "cantidad": "Cuántos",
+    "porcentaje": "Porcentajes",
+    "duracion": "Duración",
+    "epoca": "Época",
+    "comparacion": "Comparación",
+    "contraste": "Contraste",
+    "ejemplos": "Ejemplos",
+    "lista": "Tipos y partes",
+    "funcion": "Función y uso",
+    "relacion": "Relaciones",
+    "identificar": "Cuál es",
+    "nombre": "Cómo se llama",
+    "siglas": "Siglas",
+    "cita": "Citas",
+    "opinion": "Según quién",
+    "instruccion": "Qué hay que hacer",
+    "tema": "Tema del texto",
+    "del_texto": "Preguntas del texto",
+    "si_no": "Sí o no",
     "dato": "Dato",
 }
 
@@ -127,11 +158,23 @@ orbitan refleja reflejan considera consideran debe deben puede pueden suele suel
 tardan migra migran emigra hiberna hierve hierven flota flotan
 había habían podía podían debía debían vivía vivían ocupaba ocupaban controlaba usaba usaban utilizaba
 utilizaban servía representaba
+acelera activa actúa adopta aísla alimenta almacena amplía analiza aparece aplica aprende aprovecha asegura atrae
+atraviesa aumenta baila busca calienta cambia captura coloca combate combina compara compite comparte comunica
+concentra conduce conserva considera construye consume convive crea cultiva demuestra depende desaparece desarrolla
+descompone destruye detecta determina devuelve dificulta dirige diseña distribuye elabora elimina empieza emplea encuentra
+enfría enseña entiende equivale escribe estimula evoluciona exige expulsa extiende extrae fabrica fluye fortalece fomenta
+gestiona gobierna habla hereda ilumina imita indica influye informa integra intenta intercambia interpreta
+invierte juega lanza logra lucha mantiene mata mezcla modifica mueve multiplica muestra nada necesita
+ofrece obtiene organiza participa pertenece persigue pierde posee predice presenta prefiere previene
+procesa promueve proporciona propone proviene procede recibe recoge recorre recuerda registra relaciona rechaza rompe
+resiste respeta responde respira resuelve retiene revela sigue simplifica sobrevive sostiene subraya sugiere
+supera sustituye tiende toma trabaja traduce trae trata utiliza vende vibra viaja vuela
 fue fueron hizo hicieron tuvo tuvieron dijo dijeron produjo produjeron introdujo condujo redujo tradujo
 redujeron tradujeron introdujeron condujeron dijeron puso pusieron propuso propusieron compuso supuso
 impuso estuvo estuvieron pudo pudieron quiso quisieron vino vinieron supo supieron hubo obtuvo obtuvieron
 mantuvo sostuvo detuvo contuvo trajo trajeron dio dieron vio vieron ha han
 """)
+VERBOS |= {v + "n" for v in VERBOS if re.search(r"[bcdfghjklmnñpqrstvxyz][ae]$", v) and v not in ("consta",)}
 TRANSITIVOS = {  # presente seguro para «¿Qué <verbo> X?»
     v for v in """contiene contienen incluye incluyen produce producen provoca provocan causa causan genera
     generan permite permiten representa representan simboliza significa significan regula regulan controla
@@ -168,7 +211,7 @@ RE_CANT = re.compile(
     r"(?P<mil>(?:\s+mil)?(?:\s+mill(?:ones|ón)(?:\s+de)?)?)\s+(?P<sust>[a-zñáéíóúü]{3,}s)\b", re.I)
 MASC_A = conjunto("días idiomas planetas mapas problemas sistemas programas poemas temas climas kilogramas "
                   "cometas átomas dilemas teoremas síntomas")
-FEM_OTROS = re.compile(r"(?:ciones|siones|dades|tades|tudes|veces|partes|calles|clases|especies|series|bases|"
+FEM_OTROS = re.compile(r"(?<!co)(?:ciones|siones|dades|tades|tudes|veces|partes|calles|clases|especies|series|bases|"
                        r"razones|regiones|naves|noches|leyes|redes|torres|fases|imágenes|flores|mujeres|sedes|"
                        r"voces|luces|raíces|costumbres|manos|aves)$")
 SUST_MALO = conjunto("más menos veces tras después antes años meses los las unos")
@@ -230,7 +273,7 @@ def es_persona(s):
 
 def sujeto_valido(s, max_pal=9):
     pal = s.split()
-    if not 1 <= len(pal) <= max_pal or len(s) < 2 or re.search(r"[,;:()«»\"“”—]", s):
+    if not 1 <= len(pal) <= max_pal or len(s) < 2 or re.search(r"[,;:()«»\"“”—%]", s):
         return False
     bajas = [p.lower() for p in pal]
     if bajas[0] in NO_SUJETO or bajas[0].endswith("mente") or not pal[0][0].isupper():
@@ -249,6 +292,15 @@ def sujeto_valido(s, max_pal=9):
 def numero_plural(s):
     pal = s.split()
     return pal[0].lower() in ("los", "las", "unos", "unas") or bool(re.search(r"\s[ye]\s", s))
+
+
+def es_fem(n):
+    n = n.lower()
+    return (n.endswith("as") and n not in MASC_A) or bool(FEM_OTROS.search(n))
+
+
+def cuantos(n):
+    return "Cuántas" if es_fem(n) else "Cuántos"
 
 
 def cortar_coma(s, minimo=2):
@@ -320,11 +372,23 @@ def grupo_verbal(pal, i):
     return i if i < len(pal) and es_verbo(pal[i]) else None
 
 
+NO_PLURAL = conjunto("""examen origen imagen orden volumen joven virgen bien también gran tan alemán alemen capitán volcán
+según resumen crimen margen germen régimen abdomen quien sin""")
+
+
+def verbo_plural(pal, i):
+    """«Las abejas bailan…»: tras un sujeto plural con artículo, -an/-en es verbo."""
+    return (i >= 2 and pal[0] in ("Los", "Las") and pal[i - 1][-1:] == "s" and pal[i - 1].lower() not in ARTICULOS
+            and pal[i] not in NO_PLURAL and bool(re.match(r"^[a-zñáéíóúü]{3,}[ae]n$", pal[i])))
+
+
 def dividir(o):
     """Separa «sujeto + grupo verbal + resto». Devuelve None si no es una oración simple."""
     pal = o.split(" ")
     for i in range(min(13, len(pal))):
         j = grupo_verbal(pal, i) if i else None
+        if j is None and i and verbo_plural(pal, i):
+            j = i
         if j is not None:
             # «la causa», «una forma», «de cuenta»: sustantivos que parecen verbos
             if j == i and pal[i - 1].lower() in FINAL_GN_MALO:
@@ -377,6 +441,11 @@ sonó apareció desapareció aumentaron crecieron disminuyeron bajaron subieron 
 salieron pasaron corrieron aparecieron desaparecieron nacieron murieron llegaron quedaron ocurrieron sucedieron
 fueron volvieron regresaron viajaron comenzaron empezaron terminaron acabaron hubieron estuvieron parecieron
 resultaron vivieron existieron gustó gustaron faltó faltaron bastó han""")
+INTRANS_PRES = conjunto("""vive viven existe existen ocurre ocurren sucede suceden muere mueren nace nacen crece crecen
+depende dependen consiste consisten aparece aparecen desaparece desaparecen puede pueden debe deben suele suelen viaja viajan
+vuela vuelan nada nadan mide miden pesa pesan dura duran cuesta cuestan aumenta aumentan disminuye disminuyen tarda tardan
+sobrevive sobreviven trabaja trabajan evoluciona evolucionan fluye fluyen vibra vibran hierve hierven había habían estaba
+estaban podía podían debía debían está están lucha luchan compite compiten empieza empiezan cuenta cuentan cambia cambian""")
 DECLARATIVOS = conjunto("""dijo dijeron afirmó afirmaron demostró demostraron descubrió descubrieron explicó señaló
 indicó concluyó sostuvo propuso declaró anunció aseguró reconoció comprobó creyó pensó indica indican muestra
 muestran demuestra demuestran afirma afirman sostiene sostienen dice dicen establece establecen explica señala""")
@@ -411,8 +480,19 @@ def generar(o):
         pal = t.lower().split()
         if len(pal) <= 5 and not set(pal) & NO_GLOSARIO and pal[0] not in NO_SUJETO and not any(
                 es_verbo(p) for p in pal):
-            sal.append(("definicion", f"¿Cómo se define «{t}»?", mayus(d) + ".", 3))
-        return sal
+            return [("definicion", f"¿Cómo se define «{t}»?", mayus(d) + ".", 3)]
+
+    sal += sueltas(cuerpo)
+    ab = aperturas(cuerpo)
+    if ab:
+        return sal + ab
+
+    # «Ada Lovelace, matemática inglesa, escribió…»
+    m = re.match(r"^([^,()]{4,50}), ((?:(?:un|una|el|la) )?([a-zñáéíóú]+)[^,;:]{6,120}), (?=[a-zñáéíóú])", cuerpo)
+    if m and sujeto_valido(m.group(1)) and es_propio(re.sub(r"^(?:El|La|Los|Las) ", "", m.group(1))) and autonomo(m.group(2)):
+        gente = es_persona(m.group(1)) or (m.group(2).split(" ")[1] if m.group(2).split(" ")[0] in ARTICULOS else m.group(3)) in OFICIOS
+        if m.group(3) in OFICIOS or m.group(2).split(" ")[0] in ("un", "una", "el", "la"):
+            sal.append(("definicion", f"¿{'Quién' if gente else 'Qué'} es {minus_articulo(m.group(1))}", mayus(m.group(2)) + ".", 3))
 
     # «En 1492, Cristóbal Colón llegó a América»
     fecha_ini = None
@@ -476,8 +556,7 @@ def generar(o):
         m = RE_CANT.match(resto[4:] if con else resto)
         if m and m.group("sust").lower() not in SUST_MALO - {"años", "meses"}:
             n = m.group("sust").lower()
-            fem = (n.endswith("as") and n not in MASC_A) or bool(FEM_OTROS.search(n))
-            cuant = "cuántas" if fem else "cuántos"
+            cuant = cuantos(n).lower()
             preg = f"¿Con {cuant} {n} {verbo} {s}" if con else f"¿{mayus(cuant)} {n} {verbo} {s}"
             sal.append(("cantidad", preg, mayus(limpiar(m.group())) + ".", 3))
 
@@ -488,12 +567,15 @@ def generar(o):
         pals = resto.split()
         if cabeza in RELACIONALES:
             if re.search(r"\b(?:de|del|para)\b", s) and len(pals) <= 30 and prim not in ("muy", "tan", "más", "que"):
-                sal.append(("dato", f"¿Cuál {verbo} {s}" if not plural else f"¿Cuáles {verbo} {s}",
+                sal.append(("identificar", f"¿Cuál {verbo} {s}" if not plural else f"¿Cuáles {verbo} {s}",
                             mayus(re.sub(r"^de (?=\d)", "", resto)) + ".", 3))
         elif (prim in ARTICULOS or prim in CATEGORIAS) and len(pals) >= 3 and pals[1].lower() not in ("que", "mismo", "misma", "pena", "lástima"):
             pregunta = ("Quiénes" if plural else "Quién") if persona or (
                 es_propio(suj) and pals[1].lower().strip(",") in OFICIOS) else "Qué"
-            sal.append(("definicion", f"¿{pregunta} {verbo} {s}", mayus(resto) + ".", 3))
+            q = f"¿{pregunta} {verbo} {s}"
+            if pregunta == "Qué" and prim in ("un", "una", "el", "la") and not plural and not es_propio(suj):
+                q = variante(s, q, q, q, f"¿Cómo se define {s}", f"¿Qué se entiende por {s}", f"¿A qué se llama {re.sub('^(?:el|la|un|una) ', '', s)}")
+            sal.append(("definicion", q, mayus(resto) + ".", 3))
             # «París es la capital de Francia» / «X es el río más largo del mundo»
             unico = re.match(r"^((?:el|la|los|las) (?:capital|moneda|sede|símbolo) (?:de|del) [^,.;]+|(?:el|la|los|las) [^,.;]*?"
                              r"(?:\bmás [a-zñáéíóú]+|\bmayor(?:es)?|\bmejor)[^,.;]* (?:de|del) [^,.;]+|(?:el|la) (?:primer[oa]?|"
@@ -502,7 +584,7 @@ def generar(o):
                     and not persona and not DEICTICOS - conjunto("primero primera segundo segunda") & set(unico.group(1).split()):
                 # «una de las…» no es único; aquí siempre hay artículo determinado
                 u = re.split(r" (?:y|que) ", unico.group(1))[0]
-                sal.append(("dato", f"¿{'Cuáles' if plural else 'Cuál'} {verbo} {u}", suj + ".", 3))
+                sal.append(("identificar", f"¿{'Cuáles' if plural else 'Cuál'} {verbo} {u}", suj + ".", 3))
 
     # --- quién -----------------------------------------------------------
     m = re.search(r"\bpor ((?:(?:el|la) )?[" + MAY + r"][^,.;:]*?)(?= (?:en|durante|entre|a|para|con|como|desde|que|tras|hacia) |$|[,.;:])", resto)
@@ -523,18 +605,20 @@ def generar(o):
     m = re.match(r"^para (.{6,})", resto)
     if m and verbo in ("sirve", "sirven", "se utiliza", "se utilizan", "se usa", "se usan", "se emplea", "se emplean",
                        "servía", "es utilizado", "es utilizada", "se utilizaba"):
-        sal.append(("dato", f"¿Para qué {verbo} {s}", mayus(resto) + ".", 3))
+        sal.append(("funcion", f"¿Para qué {verbo} {s}", mayus(resto) + ".", 3))
     m = re.match(r"^(de|en|por) (.{6,})", resto)
     if m and ((m.group(1) == "de" and verbo in ("consta", "constan", "se compone", "se componen", "depende", "dependen"))
               or (m.group(1) == "en" and verbo in ("consiste", "consisten", "se divide", "se dividen", "se basa",
                                                     "se basan", "se transforma", "se convierte"))
               or (m.group(1) == "por" and re.match(r"^(?:está|están) (?:formad|compuest|constituid|integrad)", verbo))):
         interr = "Cómo" if m.group(1) == "por" else mayus(m.group(1)) + " qué"
-        sal.append(("dato", f"¿{interr} {verbo} {s}", mayus(resto) + ".", 3))
+        sal.append(("lista", f"¿{interr} {verbo} {s}", mayus(resto) + ".", 3))
 
     # --- reglas de apoyo, solo si ninguna anterior encajó ----------------------
-    if not sal and resto:
+    if resto and not any(x[0] not in ("siglas", "ejemplos", "consecuencia") for x in sal):
         sal += apoyo(s, verbo, resto, persona)
+    if resto:
+        sal += ampliar(o, suj, s, verbo, resto, persona, plural, fm.group() if fm else "")
     return sal
 
 
@@ -547,12 +631,14 @@ def apoyo(s, verbo, resto, persona):
     if prim == "que" and verbo in DECLARATIVOS and len(pal) >= 4:
         return [("dato", f"¿Qué {verbo} {s}", fin, 2)]
     if verbo in ("se llama", "se llaman", "se llamaba", "se denomina", "se denominan"):
-        return [("dato", f"¿Cómo {verbo} {s}", fin, 3)]
+        return [("nombre", f"¿Cómo {verbo} {s}", fin, 3)]
     if v[0] in ("puede", "pueden", "debe", "deben") and len(v) == 2 and re.search(r"[aei]r$", v[1]) and v[1] != "ser":
-        return [("dato", f"¿Qué {v[0]} hacer {s}", f"{mayus(v[1])} {resto}.", 2)]
+        return [("funcion", f"¿Qué {v[0]} hacer {s}", f"{mayus(v[1])} {resto}.", 2)]
+    if verbo in ("son", "eran", "fueron") and re.match(r"^[a-zñáéíóúü]{4,}s (?:de|del|que|con|para) ", resto):
+        return [("definicion", f"¿Qué {verbo} {s}", fin, 3)]
     if RE_COPULA.match(verbo) and len(pal) <= 16 and prim not in OFICIOS and prim not in NO_SUJETO \
             and RE_ADJETIVO.match(resto):
-        return [("dato", f"¿Cómo {verbo} {s}", fin, 1)]
+        return [("descripcion", f"¿Cómo {verbo} {s}", fin, 2)]
     if re.match(r"^(?:llegó|llegaron|viajó|viajaron|regresó|regresaron|volvió|volvieron|emigró|emigraron|huyó|huyeron|"
                 r"se trasladó|se trasladaron|se mudó|se mudaron)$", verbo):
         m = re.match(r"^(al?(?: (?:la|los|las))? [" + MAY + r"]\w+(?: (?:(?:de|del|de la) )?[" + MAY + r"]\w+)*)", resto)
@@ -560,26 +646,372 @@ def apoyo(s, verbo, resto, persona):
             return [("lugar", f"¿Adónde {verbo} {s}", mayus(m.group(1)) + ".", 2)]
     pasado = RE_PRET.match(v[-1]) or v[-1] in ("hizo", "hicieron", "tuvo", "tuvieron", "produjo", "obtuvo", "dio", "dieron",
                                                "introdujo", "puso", "trajo", "redujo", "vio")
-    if len(v) == 1 and pasado and verbo not in SIN_OBJETO and not RE_TIEMPO.match(resto) and len(pal) >= 2 and (
+    presente = not pasado and not RE_COPULA.match(verbo) and verbo not in INTRANS_PRES and re.match(r"^[a-zñáéíóúü]{4,}[ae]n?$", verbo)
+    if len(v) == 1 and (pasado or presente) and verbo not in SIN_OBJETO and not RE_TIEMPO.match(resto) and len(pal) >= 2 and (
             prim in ARTICULOS or prim in ("su", "sus", "varios", "varias", "muchos", "muchas", "numerosos", "numerosas")
-            or re.match(r"^[a-zñáéíóúü]{5,}[oa]s$", prim)):
+            or re.match(r"^[a-zñáéíóúü]{5,}[oae]s$", prim)):
         return [("dato", f"¿Qué {verbo} {s}", fin, 2)]
     if persona and RE_PRET.match(v[-1]) and len(pal) >= 2:
-        return [("dato", f"¿Qué {'hicieron' if v[-1].endswith('ron') else 'hizo'} {s}", f"{mayus(verbo)} {resto}.", 1)]
+        return [("accion", f"¿Qué {'hicieron' if v[-1].endswith('ron') else 'hizo'} {s}", f"{mayus(verbo)} {resto}.", 1)]
     return []
+
+
+# ------------------------------------------- más familias de preguntas
+
+def variante(llave, *opciones):
+    """Elige una redacción. El mismo tema recibe siempre la misma, para detectar repetidos."""
+    return opciones[crc32(llave.lower().encode()) % len(opciones)]
+
+
+def con(prep, s):
+    """Une preposición y sujeto: «de» + «el río» → «del río»."""
+    if prep in ("a", "de") and s.startswith("el "):
+        return prep + "l " + s[3:]
+    return f"{prep} {s}"
+
+
+PERSONALES = conjunto("""yo tú vos usted ustedes nosotros nosotras me te nos mi mis tu tus nuestro nuestra nuestros
+nuestras conmigo contigo él ella ellos ellas ello esto eso aquello este esta estos estas ese esa esos esas aquel aquella
+aquellos aquellas dicho dicha dichos dichas aquí allí ahí""")
+
+
+def autonomo(s):
+    """La frase se entiende sin lo que venía antes."""
+    return not PERSONALES & set(re.findall(r"\w+", s.lower()))
+
+
+def sucede(s):
+    """Conjuga «ocurrir» en el tiempo de la oración."""
+    pal = re.findall(r"\w+", s)
+    if any(RE_PRET.match(p) and len(p) > 3 or p in ("fue", "fueron", "hizo", "tuvo", "hubo", "murió") for p in pal):
+        return "ocurrió"
+    if any(re.search(r"(?:aba|aban|ían?)$", p) and len(p) > 4 or p in ("era", "eran") for p in pal):
+        return "ocurría"
+    if any(re.search(r"rán?$", p) and len(p) > 4 for p in pal):
+        return "ocurrirá"
+    return "ocurre"
+
+
+def minus_inicio(o):
+    """Baja la mayúscula inicial solo si abre con artículo o palabra gramatical."""
+    p = o.split(" ", 1)[0]
+    return minus_articulo(o) if p.lower() in ARTICULOS else o[0].lower() + o[1:] if p.lower() in NO_SUJETO else o
+
+
+APERTURAS = [
+    # patrón, tipo, redacciones ({a}: condición; {t}: ocurre/ocurrió)
+    (r"Si", "hipotesis", ("¿Qué pasa si {a}?", "¿Qué sucede si {a}?", "¿Qué ocurre si {a}?")),
+    (r"Cuando", "situacion", ("¿Qué {t} cuando {a}?",)),
+    (r"Mientras", "situacion", ("¿Qué {t} mientras {a}?",)),
+    (r"(?:Después de|Tras|Luego de)", "secuencia", ("¿Qué {t} {c} {a}?",)),
+    (r"Antes de(?:l)?", "secuencia", ("¿Qué {t} {c} {a}?",)),
+    (r"Durante", "acontecimiento", ("¿Qué {t} {c} {a}?",)),
+    (r"(?:A partir de|Desde|Hasta|Hacia|A (?:comienzos|principios|mediados|finales|fines) de)(?:l)?", "acontecimiento",
+     ("¿Qué {t} {c} {a}?",)),
+    (r"Aunque", "contraste", ("¿Qué {t} a pesar de que {a}?",)),
+    (r"A pesar de(?:l)?", "contraste", ("¿Qué {t} {c} {a}?",)),
+    (r"Según", "opinion", ("¿Qué {t} según {a}?",)),
+    (r"Gracias a(?:l)?", "consecuencia", ("¿Qué {t} {c} {a}?",)),
+    (r"Debido a(?:l)?", "consecuencia", ("¿Qué {t} {c} {a}?",)),
+]
+RE_APERTURAS = [(re.compile(rf"^(?P<c>{p}) (?P<a>[^,;:]{{4,110}}), (?P<b>.{{15,}})$"), t, q) for p, t, q in APERTURAS]
+ABRE = conjunto("Si Cuando Mientras Después Tras Luego Antes Durante A Desde Hasta Hacia Aunque Según Gracias Debido")
+RE_PARA = re.compile(r"^Para (?P<a>(?:no )?[a-zñáéíóú]+[aeií]r(?:se|l[oae]s?)?\b[^,;:]{0,100}), (?P<b>(?:hay que|se debe|es necesario|"
+                     r"es importante|es fundamental|se necesita|hace falta|debes?|puedes?|es posible|se puede|conviene|"
+                     r"se recomienda|se utiliza|se usa|es preciso|basta|tienes? que|se requiere)\b.{6,})$")
+RE_HAY = re.compile(r"^(?P<v>Hay|Existen|Había|Se conocen|Se distinguen) (?P<r>.+)$")
+RE_PORC = re.compile(r"^(?P<n>(?:(?:Más|Menos|Cerca|Alrededor) del|(?:Casi |Aproximadamente )?[Ee]l|Un) \d[\d.,]* ?%) (?P<r>(?:de|del) .+)$")
+RE_SIGLAS = re.compile(r"((?:[" + MAY + r"][a-zñáéíóúü]+)(?: (?:de|del|la|las|los|el|y|e|para|[" + MAY + r"][a-zñáéíóúü]+)){1,10}) \(([A-Z]{2,8})\)")
+RE_VIDA = re.compile(r"^([" + MAY + r"][^(),]{3,50}) \((\d{3,4})\s?[-–—]\s?(\d{3,4})\)")
+RE_EJEMPLOS = re.compile(r"(?:^|[ (])((?:[a-zñáéíóúü]{4,}s)(?: [a-zñáéíóúü]{4,}s)?),? (?:como|tales como|por ejemplo|entre ellos|entre ellas|"
+                         r"incluidos|incluidas),? ((?:[^,.;:()]{3,50}, )+[^,.;:()]{3,50} [yeou] [^,.;:()]{3,50})")
+RE_CONSEC = re.compile(r"^(?P<a>[^;:]{15,150}?),? (?:por lo que|de modo que|de manera que|así que|por eso|por lo tanto,?|por ello|"
+                       r"en consecuencia,?|de ahí que) (?P<b>[^;:]{12,})$")
+RE_CITA = re.compile(r"^[«\"“](.{12,160}?)[»\"”], (dijo|afirmó|escribió|señaló|declaró|aseguró|explicó|comentó|respondió|exclamó) (.+)$")
+RE_CITA2 = re.compile(r"^(.{3,60}?) (dijo|afirmó|escribió|señaló|declaró|aseguró|explicó|comentó)(?: una vez)?: [«\"“](.{12,260}?)[»\"”]$")
+RE_CURIOSO = re.compile(r"\b(?:únic[oa]s?|récord|por primera vez|sorprendentes?|curios[oa]s?|curiosamente|increíbles?|extraordinari[oa]s?|"
+                        r"insólit[oa]s?|misterios[oa]s?|leyendas?|secretos?|gigantesc[oa]s?|enormes?|rar[oa]s?|extrañ[oa]s?|"
+                        r"fascinantes?|asombros[oa]s?|famos[oa]s?|legendari[oa]s?|inesperad[oa]s?|del mundo|de la historia|"
+                        r"jamás|incluso|hasta \d)\b", re.I)
+RE_SIGLO = re.compile(r"\b(?P<siglo>en el siglo [IVXL]+" + AC + r"?)(?!\w)|\b(?P<decada>en (?:la década de(?: los)?|los años) "
+                      r"(?:\d{2,4}|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa))\b"
+                      r"|\b(?P<lapso>(?:entre|desde|de) " + ANIO + r" (?:y|hasta|a) " + ANIO + r")\b"
+                      r"|\b(?P<dura>durante (?:(?:más|menos|cerca|alrededor) de |casi |unos |unas )?(?:\d[\d.]*|" + NUM_PAL +
+                      r") (?:siglos|décadas|años|meses|semanas|días|horas|minutos|segundos))\b")
+PREGUNTA_TIEMPO = {"siglo": ("epoca", "¿En qué siglo"), "decada": ("epoca", "¿En qué década"),
+                   "lapso": ("duracion", "¿Entre qué años"), "dura": ("duracion", "¿Durante cuánto tiempo")}
+# verbo → preposición y cómo se pregunta
+REGIMEN = {}
+for _prep, _preg, _vs in (
+    ("de", "De dónde", "proviene provienen procede proceden deriva derivan provenía procedía"),
+    ("de", "De qué", "se_alimenta se_alimentan se_encarga se_encargan carece carecen se_ocupa se_ocupan se_trata trata tratan "
+                     "se_nutre forma_parte"),
+    ("a", "A qué", "pertenece pertenecen se_dedica se_dedican se_dedicó se_dedicaba se_refiere se_refieren equivale equivalen "
+                   "corresponde corresponden se_debe se_deben ayuda ayudan contribuye contribuyen contribuyó afecta afectan "
+                   "conduce se_parece se_parecen se_enfrenta se_enfrentó renunció pertenecía"),
+    ("en", "En qué", "se_convirtió se_convirtieron se_transformó se_transformaron se_convierte se_convierten se_especializa "
+                     "se_especializó participó participaron influye influyen influyó trabajó trabaja trabajan se_inspiró "
+                     "se_clasifica se_clasifican se_organiza se_centra se_centran creía"),
+    ("por", "Por qué", "se_caracteriza se_caracterizan destaca destacan destacó destacaron es_conocido es_conocida "
+                       "son_conocidos son_conocidas fue_conocido es_famoso es_famosa luchó lucharon"),
+    ("con", "Con qué", "se_relaciona se_relacionan se_asocia se_asocian limita limitan"),
+    ("contra", "Contra qué", "luchó lucharon lucha luchan combatió combatieron"),
+):
+    for _v in _vs.split():
+        REGIMEN.setdefault(_v.replace("_", " "), {})[_prep] = _preg
+
+
+def aperturas(c):
+    """Oraciones que empiezan por una condición, un momento, un porcentaje…"""
+    prim = c.split(" ", 1)[0]
+    if prim in ABRE:
+        for rx, tipo, qs in RE_APERTURAS:
+            m = rx.match(c)
+            if m:
+                a, b = m.group("a"), m.group("b")
+                if len(a.split()) < 2 and tipo not in ("acontecimiento", "secuencia", "opinion") or not autonomo(a) or not autonomo(b) \
+                        or b.split(" ")[0] in ("que", "y", "sino", "donde", "cuando", "como"):
+                    return []
+                q = variante(a, *qs).format(a=a, t=sucede(b), c=m.group("c")[0].lower() + m.group("c")[1:])
+                return [(tipo, q, mayus(b) + ".", 3)]
+        return []
+    if prim == "Para":
+        m = RE_PARA.match(c)
+        if m and autonomo(c):
+            q = variante(m.group("a"), "¿Qué hay que hacer para {a}?", "¿Qué se necesita para {a}?", "¿Cómo se puede {a}?")
+            if m.group("a").startswith("no "):
+                q = "¿Qué hay que hacer para {a}?"
+            return [("instruccion", q.format(a=m.group("a")), mayus(m.group("b")) + ".", 3)]
+        return []
+    if prim in ("Hay", "Existen", "Había", "Se"):
+        m = RE_HAY.match(c)
+        if m and autonomo(c):
+            v, r, sal = m.group("v").lower(), m.group("r"), []
+            lista = re.match(r"^([^:,]{5,80}): (.{8,})$", r)
+            n = RE_CANT.match(r)
+            if n and not re.search(r"[:]", r[n.end():]):
+                sal.append(("cantidad", f"¿{cuantos(n.group('sust'))} {n.group('sust')} {v}{cortar_coma(r[n.end():])}", mayus(n.group()) + ".", 3))
+            if lista:
+                nombre = re.sub(r"^(?:\w+ )?(?=(?:tipos|clases|formas|etapas|fases|grupos|maneras|partes|elementos|categorías) )", "", lista.group(1))
+                if nombre.split(" ")[0][-1:] == "s" and not n:
+                    sal.append(("lista", f"¿Qué {nombre} {v}", mayus(lista.group(2)) + ".", 3))
+                elif n:
+                    art = "las" if es_fem(n.group("sust")) else "los"
+                    sal.append(("lista", f"¿Cuáles son {art} {lista.group(1)}", mayus(lista.group(2)) + ".", 3))
+            return sal
+    m = RE_PORC.match(c)
+    if m and autonomo(c):
+        pal = m.group("r").split(" ")
+        for i in range(2, min(12, len(pal))):
+            if grupo_verbal(pal, i) is not None and pal[i - 1] not in FINAL_GN_MALO:
+                return [("porcentaje", f"¿Qué porcentaje {cortar_coma(m.group('r'), i + 1)}", mayus(m.group("n")) + ".", 3)]
+    return []
+
+
+def sueltas(c):
+    """Datos que aparecen dentro de la oración, sea cual sea su estructura."""
+    sal = []
+    if "(" in c:
+        m = RE_SIGLAS.search(c)
+        if m:
+            ini = {w[0] for w in re.findall(r"\b[" + MAY + r"]\w+", m.group(1))}
+            if m.group(2)[0] in ini and len(ini & set(m.group(2))) >= min(2, len(set(m.group(2)))):
+                sal.append(("siglas", variante(m.group(2), "¿Qué significan las siglas {}?", "¿Qué quiere decir {}?").format(m.group(2)), m.group(1) + ".", 3))
+        m = RE_VIDA.match(c)
+        if m and es_persona(m.group(1)) and 15 <= int(m.group(3)) - int(m.group(2)) <= 110:
+            sal += [("fecha", f"¿En qué año nació {minus_articulo(m.group(1))}", f"En {m.group(2)}.", 3),
+                    ("fecha", f"¿En qué año murió {minus_articulo(m.group(1))}", f"En {m.group(3)}.", 3)]
+    if " y " in c and "," in c:
+        m = RE_EJEMPLOS.search(c)
+        if m and not any(es_verbo(p) or p in DEICTICOS or p in ROMPE_GN for p in m.group(1).split()):
+            lista = re.split(r" (?:que|para|porque|donde|cuando|son|fueron|están?) ", m.group(2))[0]
+            ult = re.split(r" (?=[yeou] )", lista)
+            cola = ult[-1].split(" ")
+            corte = next((i for i in range(2, len(cola)) if grupo_verbal(cola, i) is not None), None)
+            if corte or len(cola) > 5:
+                lista = " ".join(ult[:-1] + [" ".join(cola[:corte or 0])]).strip()
+            if re.search(r" [yeou] ", lista):
+                sal.append(("ejemplos", variante(m.group(1), "¿Qué ejemplos de {} hay?", "¿Cuáles son algunos ejemplos de {}?",
+                                                 "¿Puedes dar ejemplos de {}?").format(m.group(1)), mayus(lista) + ".", 3))
+    m = RE_CONSEC.match(c)
+    if m and autonomo(c) and dividir(m.group("a")):
+        a = minus_inicio(m.group("a"))
+        sal.append(("consecuencia", variante(a, "¿Qué {t} debido a que {a}?", "¿Qué {t} como resultado de que {a}?",
+                                              "¿Qué {t} porque {a}?").replace("{t}", sucede(m.group("b"))).replace("{a}", a),
+                    mayus(m.group("b")) + ".", 3))
+    if c[0] in "«\"“":
+        m = RE_CITA.match(c)
+        if m and (es_propio(m.group(3)) or es_persona(mayus(m.group(3)))):
+            sal.append(("cita", f"¿Quién {m.group(2)} «{m.group(1)}»?", mayus(m.group(3)) + ".", 3))
+    elif ": " in c:
+        m = RE_CITA2.match(c)
+        if m and sujeto_valido(m.group(1)):
+            sal.append(("cita", f"¿Qué {m.group(2)} {minus_articulo(m.group(1))}", f"«{m.group(3)}».", 3))
+    return sal
+
+
+def ampliar(o, suj, s, verbo, resto, persona, plural, fecha):
+    """Más preguntas a partir de una oración ya dividida en sujeto, verbo y resto."""
+    sal = []
+    v = verbo.split(" ")
+    simple = " que " not in resto and not RE_CAUSA.search(" " + resto)
+    nucleo = cortar_coma(resto)
+
+    # época y duración
+    m = RE_SIGLO.search(resto)
+    if m and not fecha:
+        antes = resto[:m.start()].rstrip(" ,")
+        if "," not in antes and " que " not in f" {antes} " and len(antes.split()) <= 14:
+            tipo, preg = PREGUNTA_TIEMPO[m.lastgroup]
+            sal.append((tipo, f"{preg} {verbo} {s} {antes}", mayus(m.group()) + ".", 3))
+
+    # finalidad y modo
+    if not verbo.startswith(("sirve", "se usa", "se utiliza", "se emplea")) and "para " in resto:
+        m = re.match(r"^([^,;:]{2,90}?),? para ((?:no )?[a-zñáéíóú]+[aeií]r(?:se|l[oae]s?)?\b.{4,})$", resto)
+        if m and " que " not in m.group(1):
+            sal.append(("finalidad", variante(s, "¿Para qué {v} {s} {a}?", "¿Con qué fin {v} {s} {a}?",
+                                              "¿Con qué objetivo {v} {s} {a}?").format(v=verbo, s=s, a=m.group(1)), f"Para {m.group(2)}.", 3))
+    m = re.match(r"^([^,;:]{0,90}?),?\s?\b((?:mediante|a través de|por medio de) .{5,})$", resto)
+    if m and " que " not in m.group(1) and not m.group(1).endswith(" el"):
+        sal.append(("modo", variante(s, "¿Cómo {v} {s} {a}?", "¿De qué manera {v} {s} {a}?").format(v=verbo, s=s, a=m.group(1)),
+                    mayus(m.group(2)) + ".", 3))
+
+    # verbos con preposición
+    prep = resto.split(" ", 1)[0]
+    reg = REGIMEN.get(verbo)
+    if reg and len(resto.split()) >= 2:
+        base = {"del": "de", "al": "a"}.get(prep, prep)
+        if base in reg:
+            sal.append(("relacion", f"¿{reg[base]} {verbo} {s}", mayus(resto) + ".", 3))
+
+    # medida y porcentaje
+    m = re.match(r"^a (?:unos |unas |casi |más de )?(?:\d[\d.,]*) (grados|metros|kilómetros|años|minutos|horas|millas|centímetros|días)\b", resto)
+    if m and not (v[0] in ("se",) and m.group(1) == "años"):
+        sal.append(("cantidad", f"¿A {cuantos(m.group(1)).lower()} {m.group(1)} {verbo} {s}", mayus(m.group()) + ".", 3))
+    m = re.match(r"^((?:(?:casi|más|menos|cerca|aproximadamente|alrededor)(?: del?)? )?(?:el |un )?\d[\d.,]* ?%) ((?:de|del) [^,;:]+)", resto)
+    if m and simple:
+        sal.append(("porcentaje", f"¿Qué porcentaje {m.group(2)} {verbo} {s}", mayus(m.group(1)) + ".", 3))
+
+    # comparación
+    if RE_COPULA.match(verbo):
+        m = re.match(r"^((?:más|menos) \w+ que|tan \w+ como|mayor(?:es)? que|menor(?:es)? que|mejor(?:es)? que|peor(?:es)? que|similar(?:es)? a|"
+                     r"igual(?:es)? que|diferentes? (?:de|a)) ([^,;:]{3,80})$", resto)
+        if m and autonomo(resto):
+            sal.append(("comparacion", f"¿{('Quiénes' if plural else 'Quién') if persona else 'Qué'} {verbo} {resto}", suj + ".", 3))
+            sal.append(("comparacion", f"¿Cómo {verbo} {s} en comparación {con('con', m.group(2))}", mayus(m.group(1)) + f" {m.group(2)}.", 3))
+
+    # causa y efecto
+    if verbo in ("provoca", "provocan", "provocó", "provocaron", "causa", "causan", "causó", "causaron", "genera", "generan",
+                 "generó", "generaron", "origina", "originó", "ocasiona", "ocasionó", "desencadenó", "produjo", "desató"):
+        pasado = bool(RE_PRET.match(verbo) or verbo == "produjo")
+        sal.append(("consecuencia", variante(s, f"¿Qué consecuencias {'tuvo' if pasado else 'tiene'} {s}?",
+                                              f"¿Qué efecto {'tuvo' if pasado else 'tiene'} {s}?").replace("tuvo", "tuvieron" if plural else "tuvo")
+                    .replace("tiene ", "tienen " if plural else "tiene "), mayus(resto) + ".", 3))
+        if resto.split(" ")[0] in ARTICULOS and simple and autonomo(resto) and len(nucleo.split()) <= 12:
+            sing = re.sub(r"n$", "", verbo) if not verbo.endswith("ron") else {"provocaron": "provocó", "causaron": "causó",
+                                                                                 "generaron": "generó"}.get(verbo, verbo)
+            sal.append(("causa", f"¿Qué {sing} {nucleo}", suj + ".", 3))
+
+    # acontecimiento con fecha
+    if fecha and not RE_COPULA.match(verbo):
+        f = minus_articulo(mayus(fecha))
+        f = f[0].lower() + f[1:]
+        if persona and RE_PRET.match(v[-1]) and v[0] not in ("se", "no", "le", "les", "nació", "murió", "falleció", "fue", "fueron"):
+            q = f"¿Qué {'hicieron' if plural else 'hizo'} {s} {f}"
+        else:
+            q = f"¿Qué {sucede(verbo)} con {s} {f}"
+        sal.append(("acontecimiento", q, o, 2))
+
+    # curiosidad
+    if RE_CURIOSO.search(resto):
+        sal.append(("curiosidad", variante(s, "¿Qué dato curioso hay sobre {s}?", "¿Qué tiene de especial {s}?",
+                                            "¿Qué curiosidad se cuenta sobre {s}?", "¿Qué hay de interesante en {s}?",
+                                            "¿Qué llama la atención {d}?", "¿Sabes algún dato curioso sobre {s}?",
+                                            "¿Por qué resulta interesante {s}?" if not plural else "¿Por qué resultan interesantes {s}?")
+                    .format(s=s, d=con("de", s)).replace("tiene de especial", "tienen de especial" if plural else "tiene de especial"), o, 2))
+
+    # sí o no, a veces con el año cambiado para que la respuesta sea «No»
+    if len(o) <= 150 and o.count(",") <= 1 and "(" not in o and autonomo(o):
+        af = minus_inicio(o.rstrip("."))
+        h = crc32(o.encode())
+        m = re.search(r"\ben (" + ANIO + r")\b", af)
+        if m and h % 2:
+            falso = int(m.group(1)) - 7 - h // 2 % 30
+            sal.append(("si_no", f"¿Es cierto que {af[:m.start(1)]}{falso}{af[m.end(1):]}", "No. " + o, 1))
+        else:
+            sal.append(("si_no", variante(o, "¿Es cierto que {}?", "¿Es verdad que {}?").format(af), "Sí. " + o, 1))
+    return sal
+
+
+RE_TITULO = re.compile(r"^(?:(?:cap[íi]tulo|tema|unidad|lecci[óo]n|parte|secci[óo]n)\s+[\dIVXLC]+\s*[.:—–-]?\s*|[\dIVXLC]+(?:\.\d+)*[.)]?\s+)?(.+)$", re.I)
+
+
+def titulo_de(bloque):
+    """Devuelve el título si el bloque parece un encabezado."""
+    if not 4 <= len(bloque) <= 80 or bloque[-1] in ".,;:!?…»\"-":
+        return ""
+    t = RE_TITULO.match(bloque).group(1).strip()
+    pal = t.split()
+    if not 1 <= len(pal) <= 10 or not t[0].isupper() or len(t) < 4 or RE_BASURA.search(t) or re.search(r"\d{2,}$|^p[áa]gina\b", t, re.I) \
+            or pal[-1].lower() in FINAL_GN_MALO or pal[0].lower() in conjunto("índice prólogo capítulo bibliografía anexo fin"):
+        return ""
+    return mayus(t.lower()) if t.isupper() else t
+
+
+def de_parrafo(ors, titulo):
+    """Preguntas abiertas: la respuesta reúne varias oraciones seguidas."""
+    sal = []
+    # preguntas que el propio texto hace y contesta
+    for a, b in zip(ors, ors[1:]):
+        if a[0] == "¿" and a[-1] == "?" and 15 <= len(a) <= 160 and a.count("?") == 1 and len(a.split()) >= 3 and sana(b) \
+                and autonomo(a) and len(b.split()) >= 5:
+            sal.append(("del_texto", a, b, 3))
+    buenas = []
+    for o in ors:
+        if not sana(o) or sum(map(len, buenas)) + len(o) > 700 or len(buenas) == 4:
+            break
+        buenas.append(o)
+    if not buenas:
+        return sal
+    resp = " ".join(buenas)
+    if titulo and len(resp) >= 80:
+        sal.append(("tema", variante(titulo, "¿Qué dice el texto sobre «{}»?", "¿De qué trata «{}»?", "¿Qué se explica en «{}»?",
+                                     "¿Cuál es la idea principal de «{}»?").format(titulo), resp, 3))
+    d = dividir(buenas[0].rstrip("."))
+    if not d or len(buenas) < 2:
+        return sal
+    suj, verbo, resto = d
+    s, plural = minus_articulo(suj), numero_plural(suj)
+    if RE_COPULA.match(verbo) and resto.split(" ")[0] in ARTICULOS and len(resto.split()) >= 3:
+        q = ("quiénes" if plural else "quién") if es_persona(suj) else "qué"
+        sal.append(("explicacion", variante(s, "¿Cómo explicarías {q} {v} {s}?", "¿Puedes explicar {q} {v} {s}?",
+                                             "¿Me explicas {q} {v} {s}?").format(q=q, v=verbo, s=s), " ".join(buenas[:3]), 3))
+    if len(resp) >= 150:
+        if es_persona(suj):
+            q = variante(s, "¿Qué se sabe de la vida {d}?", "¿Qué puedes contar sobre {s}?", "¿Por qué es importante {s}?" if not plural
+                         else "¿Por qué son importantes {s}?", "¿Qué sabes sobre {s}?", "¿Qué papel tuvo {s}?" if not plural else "¿Qué sabes de {s}?")
+        else:
+            q = variante(s, "¿Qué puedes contar sobre {s}?", "¿Qué sabes sobre {s}?", "¿Qué se puede decir {d}?", "¿Qué es lo más importante {d}?",
+                         "¿Qué información hay sobre {s}?", "¿Cómo describirías {a}?", "¿Qué deberíamos saber sobre {s}?",
+                         "¿Qué características tiene {s}?" if not plural else "¿Qué características tienen {s}?")
+        sal.append(("abierta", q.format(s=s, d=con("de", s), a=s if s.split(" ")[0] in ARTICULOS else con("a", s)), resp, 3))
+    return sal
 
 
 RE_BASURA = re.compile(r"https?://|www\.|\S@\S|[{}<>|=\\_#]|\.{4,}|\bISBN\b|[!?¿¡—]|\[\d+\]")
 
 
+def sana(o):
+    """Oración declarativa completa y sin restos de maquetación."""
+    return (20 <= len(o) <= 420 and o[-1] == "." and not o.endswith("..") and (o[0].isupper() or o[0] in "«\"“")
+            and not RE_BASURA.search(o) and o.count("(") == o.count(")") and o.count("«") == o.count("»")
+            and o.count("“") == o.count("”") and o.count('"') % 2 == 0 and not o.isupper())
+
+
 def analizar(o):
     """Oración → lista de (tipo, pregunta, respuesta, puntos)."""
     o = re.sub(r"\[\d+\]", "", o)
-    if not 20 <= len(o) <= 420 or o[-1] != "." or o.endswith("..") or not o[0].isupper():
-        return [], o
-    if RE_BASURA.search(o) or o.count("(") != o.count(")") or o.count("«") != o.count("»") or o.count('"') % 2:
-        return [], o
-    if o.isupper():
+    if not sana(o):
         return [], o
     res = []
     for tipo, p, r, pts in generar(o):
@@ -612,6 +1044,7 @@ class Generador:
         self.bytes = self.palabras = self.oraciones = self.encontradas = self.duplicadas = 0
         self.comunes = 0
         self.orden = 0
+        self.titulo = ""
         self.archivo = ""
 
     def abrir(self, nombre):
@@ -666,7 +1099,16 @@ class Generador:
         self.palabras += len(t.split())
         self.comunes += len(re.findall(r" (?:el|la|los|las|de|del|que|en|una?) ", t))
         for par in parrafos(t.split("\n")):
-            for o in oraciones(limpiar(par)):
+            ors = [re.sub(r"\[\d+\]", "", o) for o in oraciones(limpiar(par))]
+            titulo = titulo_de(ors[0]) if len(ors) == 1 else ""
+            if titulo:
+                self.titulo = titulo
+                continue
+            ors = [o for o in ors if o]
+            for tipo, p, r, pts in de_parrafo(ors, self.titulo) if ors else ():
+                self._anadir(tipo, p, r, pts, r)
+            self.titulo = ""
+            for o in ors:
                 self.oraciones += 1
                 res, o = analizar(o)
                 for tipo, p, r, pts in res:
@@ -690,6 +1132,9 @@ class Generador:
 
     def resultado(self):
         colas = {t: sorted(h) for t, h in self.monticulos.items()}
+        # «Sí o no» sale de casi cualquier oración: como mucho, una de cada cinco
+        otras = sum(len(c) for t, c in colas.items() if t != "si_no")
+        colas["si_no"] = colas["si_no"][-(otras // 4 + 1):]
         elegidas = []
         while len(elegidas) < self.cantidad and any(colas.values()):  # turno rotatorio entre tipos
             for t in TIPOS:
@@ -699,7 +1144,7 @@ class Generador:
         filas = [{"pregunta": i[3], "respuesta": i[4], "tipo": t, "contexto": i[5], "archivo": i[6]}
                  for i, t in elegidas]
         return {"filas": filas, "palabras": self.palabras, "oraciones": self.oraciones,
-                "encontradas": self.encontradas, "duplicadas": self.duplicadas,
+                "encontradas": self.encontradas, "duplicadas": self.duplicadas, "tipos": TIPOS,
                 "parece_espanol": self.palabras < 50 or self.comunes / max(1, self.palabras) > 0.03}
 
 
